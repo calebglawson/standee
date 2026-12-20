@@ -68,7 +68,7 @@
     .row input[type=number] { width: 90px; }
     .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
     .muted { color: #9aa0ad; margin: 0; font-size: 12px; }
-    .name { margin: 0; min-height: 1.4em; font-size: 28px; font-weight: 800; text-align: center; word-break: break-word; }
+    .name { margin: 0; font-size: 28px; font-weight: 800; text-align: center; word-break: break-word; }
     .timer { margin: 0; font-size: 36px; font-variant-numeric: tabular-nums; text-align: center; font-weight: 700; }
     .warn { color: #ffcc4d; }
     .over { color: #ff6b6b; }
@@ -100,10 +100,8 @@
     // During the intro the controls are already live (pressing one skips the intro); only the name stays hidden.
     return `<p class="muted">${anim ? 'Shuffling… (click to skip)' : `Now speaking · ${idx + 1} of ${order.length}`}</p>
       ${run.stage ? '<div class="stage-slot"></div>' : ''}
-      ${run.stage && run.style === 'wheel'
-        // Screen readers get the settled name; the visible copy follows the pointer while the wheel turns.
-        ? `<p class="name"><span class="sr" aria-live="polite">${anim ? '' : esc(order[idx])}</span><span class="live" aria-hidden="true">${esc(run.stage.s?.shown ?? '')}</span></p>`
-        : `<p class="name" aria-live="polite">${anim || run.stepping ? '' : esc(order[idx])}</p>`}
+      ${/* with an animation, the name is shown large inside it; this copy is for screen readers */ ''}
+      <p class="name ${run.stage ? 'sr' : ''}" aria-live="polite">${anim ? '' : esc(order[idx])}</p>
       ${limit() ? `<p class="timer" role="timer">${fmt(limit())}</p><div class="bar"><i></i></div><p class="sr alert" aria-live="assertive"></p>` : ''}
       <div class="btns">
         <button data-a="prev" ${idx ? '' : 'disabled'}>← Prev</button>
@@ -188,10 +186,6 @@
       stage.className = 'stage intro' + (reduceMotion ? ' instant' : '');
       stage.title = 'Click to skip';
       stage.instant = reduceMotion;
-      stage.addEventListener('standee:pointer', (e) => {
-        const live = root.querySelector('.name .live');
-        if (live) live.textContent = e.detail;
-      });
     }
     const r = (run = { order, idx: 0, runStart: Date.now(), turnStart: Date.now(), style: pick, stage, anim: !!stage });
     clearInterval(ticker);
@@ -225,15 +219,8 @@
     Object.assign(run, next);
     run.turnStart = Date.now();
     if (done()) run.endedAt = Date.now();
-    // Hold the big name back until the visual lands, so it doesn't give the pick away (the wheel shows its own live name).
-    const hold = (run.stepping = run.stage && !done() && run.style !== 'wheel' ? {} : null);
     render();
-    if (run.stage && !done()) anims[run.style].step(run.stage, run.order, run.idx).catch(() => {}).then(() => {
-      if (!hold || run?.stepping !== hold) return;
-      run.stepping = null;
-      const name = root.querySelector('p.name');
-      if (name) name.textContent = run.order[run.idx];
-    });
+    if (run.stage && !done()) anims[run.style].step(run.stage, run.order, run.idx).catch(() => {});
     if (done() && !reduceMotion) anims.confetti(root.querySelector('.card'));
   }
 

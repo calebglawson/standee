@@ -32,12 +32,12 @@
     async intro(stage, order) {
       settle(stage);
       const { H } = slot;
-      // Three rows visible, faded top and bottom; the middle row is the payline. Rows past it stay blank until they come up.
+      // Three rows visible, faded top and bottom; the middle row is the payline, with who just went above and who's coming below.
       const win = el(stage, `${BOX}width:220px;height:${H * 3}px;overflow:hidden;border-radius:10px;background:#1c1d22;`);
       const reel = el(win, 'position:absolute;left:0;right:0;top:0;');
       // Ends with a blank row: above the payline means "already spoke", and at the start nobody has.
       const spin = [...shuffle(order), ...shuffle(order), ...shuffle(order), ...shuffle(order), ''];
-      const items = [...spin, ...order].map((n) => el(reel, `height:${H}px;line-height:${H}px;text-align:center;font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 44px;`, n));
+      const items = [...spin, ...order].map((n) => el(reel, `height:${H}px;line-height:${H}px;text-align:center;font-size:26px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 30px;`, n));
       el(win, 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(#1c1d22,transparent 38%,transparent 62%,#1c1d22);');
       const line = el(win, `position:absolute;left:0;right:0;top:${H}px;height:${H}px;pointer-events:none;border-radius:8px;box-shadow:inset 0 0 0 2px #4f7cff;`);
       stage.s = { reel, items, base: spin.length, pos: H - spin.length * H };
@@ -47,7 +47,7 @@
     },
     apply(stage, order, idx) {
       const { items, base } = stage.s;
-      items.slice(base).forEach((it, i) => { it.textContent = i <= idx ? order[i] ?? '' : ''; }); // nobody's turn is shown early
+      items.slice(base).forEach((it, i) => { it.textContent = order[i] ?? ''; }); // Skip removes people, so clear rows past the end
     },
     async step(stage, order, idx) {
       settle(stage);
@@ -95,7 +95,7 @@
         c.firstChild.textContent = order[i];
         c.style.opacity = i < idx ? '.35' : '1';
         c.firstChild.style.textDecoration = i < idx ? 'line-through' : 'none';
-        c.style.scale = i === idx ? '1.1' : '1';
+        c.style.scale = i === idx ? '1.4' : '1'; // big enough to read the current name
         c.style.outlineColor = i === idx ? '#eceef2' : 'transparent';
         c.style.zIndex = i === idx ? 1 : 0;
       });
@@ -154,19 +154,20 @@
       pointer.setAttribute('fill', '#eceef2');
       svg.append(g, hub, pointer);
       stage.append(svg);
-      stage.s = { svg, g, parts, slices, rot: wheel.stopAt(slices, order[0], 0) };
+      const label = el(stage, 'position:absolute;left:0;right:0;top:116px;padding:0 8px;text-align:center;font-size:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+      stage.s = { svg, g, parts, slices, label, rot: wheel.stopAt(slices, order[0], 0) };
       await wheel.spin(stage, seq, play(stage, g, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${stage.s.rot}deg)` }], { duration: 2600, easing: 'cubic-bezier(.12,.7,.12,1)' }));
       wheel.apply(stage, order, 0);
       await play(stage, svg, [{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 300 });
     },
-    // While the wheel turns, report the name under the pointer every frame ('standee:pointer' event),
-    // so the big name below ticks along with the wheel instead of popping in after it stops.
+    // While the wheel turns, show the name under the pointer every frame,
+    // so the name below the wheel ticks along with it instead of popping in after it stops.
     async spin(stage, seq, turning) {
       const { g, slices } = stage.s;
       const report = () => {
         const m = new DOMMatrixReadOnly(getComputedStyle(g).transform);
         const name = slices[wheelAt((Math.atan2(m.b, m.a) * 180) / Math.PI, slices.length)];
-        if (name !== stage.s.shown) stage.dispatchEvent(new CustomEvent('standee:pointer', { detail: (stage.s.shown = name) }));
+        if (stage.s.label.textContent !== name) stage.s.label.textContent = name;
       };
       const loop = () => { if (stage.seq !== seq) return; report(); stage.s.raf = requestAnimationFrame(loop); };
       cancelAnimationFrame(stage.s.raf);
@@ -202,7 +203,7 @@
   const dice = {
     async intro(stage, order) {
       settle(stage);
-      const box = el(stage, `position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:120px;max-width:220px;padding:12px 16px;border-radius:14px;background:#eceef2;color:#1c1d22;text-align:center;font-size:20px;font-weight:800;box-shadow:0 6px 0 #9aa0ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, order[0]);
+      const box = el(stage, `position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:120px;max-width:220px;padding:12px 16px;border-radius:14px;background:#eceef2;color:#1c1d22;text-align:center;font-size:26px;font-weight:800;box-shadow:0 6px 0 #9aa0ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, order[0]);
       stage.s = { box };
       await dice.tumble(stage, order, 1500);
       dice.apply(stage, order, 0);
@@ -300,7 +301,7 @@
       const laneH = Math.min(26, 142 / lanes.length);
       el(stage, 'position:absolute;right:10px;top:0;bottom:0;border-right:2px dashed #4a4d58;');
       const runners = new Map(lanes.map((n, i) => {
-        const r = el(stage, `position:absolute;left:4px;top:${5 + i * laneH}px;height:${laneH - 2}px;max-width:150px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:999px;font-size:${Math.min(12, laneH - 5)}px;font-weight:700;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;outline:2px solid transparent;transition:opacity .3s,outline-color .3s;`);
+        const r = el(stage, `position:absolute;left:4px;top:${5 + i * laneH}px;height:${laneH - 2}px;max-width:150px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:999px;font-size:${Math.min(12, laneH - 5)}px;font-weight:700;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;outline:2px solid transparent;transform-origin:right center;transition:opacity .3s,outline-color .3s,transform .3s;`);
         el(r, 'min-width:1.5em;border-radius:999px;text-align:center;background:#1c1d22;color:#eceef2;visibility:hidden;'); // place, shown at the finish
         el(r, 'overflow:hidden;text-overflow:ellipsis;', n);
         return [n, r];
@@ -310,6 +311,7 @@
         const r = runners.get(n);
         const fin = W - 16 - r.offsetWidth;
         stage.s.fin.set(n, fin);
+        r.style.transform = `translateX(${fin}px)`; // where it ends up, so apply() only adds the zoom
         let f = 0;
         const mid = [1, 2, 3].map(() => (f = Math.min(0.92, f + 0.1 + Math.random() * 0.25))); // uneven pace, so leads change
         return play(stage, r, [0, ...mid, 1].map((k) => ({ transform: `translateX(${k * fin}px)` })), { duration: 2000 + rank * 220, easing: 'linear' });
@@ -324,13 +326,15 @@
         badge.textContent = i < 0 ? '–' : i + 1;
         r.style.opacity = i < idx ? '.35' : '1';
         r.style.outlineColor = i === idx ? '#eceef2' : 'transparent';
+        stop(r);
+        // zoom inside transform, after the move, so it grows leftward from the finish line; big enough to read
+        r.style.transform = `translateX(${stage.s.fin.get(n)}px)${i === idx ? ' scale(1.8)' : ''}`;
+        r.style.zIndex = i === idx ? 1 : '';
       }
     },
     async step(stage, order, idx) {
       settle(stage);
-      race.apply(stage, order, idx);
-      const fin = stage.s.fin.get(order[idx]);
-      await play(stage, stage.s.runners.get(order[idx]), [0, -6, 0].map((y) => ({ transform: `translate(${fin}px,${y}px)` })), { duration: 350 });
+      race.apply(stage, order, idx); // the zoom moves over by CSS transition
     },
   };
 
@@ -352,7 +356,7 @@
     apply(stage, order, idx) {
       stage.s.list.replaceChildren(...order.map((n, i) => {
         const line = document.createElement('div');
-        line.style.cssText = 'overflow:hidden;text-overflow:ellipsis;' + (i === idx ? 'color:#fff;font-weight:700;background:#4f7cff33;' : i < idx ? 'color:#5c6170;' : '');
+        line.style.cssText = 'overflow:hidden;text-overflow:ellipsis;' + (i === idx ? 'color:#fff;font-weight:700;font-size:20px;line-height:28px;background:#4f7cff33;' : i < idx ? 'color:#5c6170;' : '');
         el(line, 'display:inline;', `${i === idx ? '▶' : i < idx ? '✓' : ' '} ${String(i + 1).padStart(2)}  `);
         el(line, 'display:inline;', n);
         return line;
@@ -375,7 +379,7 @@
     build(stage, order) {
       const inDrum = () => { const a = Math.random() * 2 * Math.PI, d = Math.sqrt(Math.random()) * 40; return [54 + Math.cos(a) * d, 58 + Math.sin(a) * d]; };
       el(stage, 'position:absolute;left:8px;top:12px;width:116px;height:116px;border-radius:50%;border:3px solid #3a3d47;background:radial-gradient(circle at 35% 30%,#2a2c33,#16171b);');
-      const label = el(stage, 'position:absolute;left:132px;right:4px;top:40px;text-align:center;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+      const label = el(stage, 'position:absolute;left:130px;right:4px;top:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:1.15;font-weight:800;overflow-wrap:anywhere;');
       const items = new Map(order.map((n, i) => {
         const b = el(stage, `position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#1c1d22;background:${COLORS[i % COLORS.length]};box-shadow:inset -3px -3px 0 rgba(0,0,0,.18);`, ([...n][0] || '').toUpperCase());
         return [n, { b, home: inDrum() }];
@@ -397,7 +401,7 @@
         () => play(stage, label, [{ opacity: 1 }, { opacity: 0 }], { duration: 150 }),
         () => Promise.all([...items.values()].filter((it) => it.b.style.display !== 'none').map((it) =>
           play(stage, it.b, [it.home, ...Array.from({ length: first ? 6 : 3 }, inDrum), it.home].map((p) => at(p)), { duration: first ? 1600 : 700, easing: 'linear' }))),
-        () => play(stage, b, [at(home), at([118, 58]), at([180, 40], 1.6)], { duration: 600, easing: 'ease-in' }),
+        () => play(stage, b, [at(home), at([118, 58]), at([180, 63], 1.6)], { duration: 600, easing: 'ease-in' }),
         () => {
           b.style.display = 'none';
           label.textContent = name;
@@ -412,7 +416,7 @@
     build(stage, order) {
       const slots = shuffle(order);
       const w = W / slots.length, vertical = w < 56;
-      const label = el(stage, 'position:absolute;left:0;right:0;top:2px;padding:0 8px;text-align:center;font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+      const label = el(stage, 'position:absolute;left:0;right:0;top:0;padding:0 8px;text-align:center;font-size:21px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
       for (let row = 0; row < 4; row++) {
         for (let x = (row % 2 ? 18 : 6); x < W; x += 24) el(stage, `position:absolute;left:${x - 2}px;top:${30 + row * 14}px;width:4px;height:4px;border-radius:50%;background:#4a4d58;`);
       }
@@ -462,7 +466,7 @@
       const items = new Map(pile.map((n, i) => {
         const row = Math.floor(i / 4), inRow = Math.min(4, pile.length - row * 4), cell = (W - 8) / inRow;
         const home = [4 + (i % 4) * cell + (cell - 64) / 2 + (Math.random() - 0.5) * 8, 124 - row * 18, (Math.random() - 0.5) * 24];
-        const t = el(stage, `position:absolute;left:0;top:0;width:64px;height:20px;padding:0 6px;border-radius:10px;font-size:10px;font-weight:800;line-height:20px;text-align:center;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, n);
+        const t = el(stage, `position:absolute;left:0;top:0;width:64px;max-width:112px;transform-origin:0 0;height:20px;padding:0 6px;border-radius:10px;font-size:10px;font-weight:800;line-height:20px;text-align:center;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, n);
         return [n, { t, home }];
       }));
       el(stage, 'position:absolute;left:0;right:0;top:0;height:4px;background:#3a3d47;'); // rail
@@ -472,7 +476,7 @@
       stage.s = { items, arm };
       claw.setArm(stage, W / 2, 22);
     },
-    HOLD: `translate(${W / 2 - 32}px,22px) scale(1.4)`,
+    HOLD: `translate(${W / 2}px,20px) scale(2) translateX(-50%)`, // top-center under the arm, sized to read
     armAt: (x, len) => ({ transform: `translateX(${x - 15}px)`, height: `${len}px` }),
     tokenAt: ([x, y, r]) => ({ transform: `translate(${x}px,${y}px) rotate(${r}deg)` }),
     setArm(stage, x, len) {
@@ -485,6 +489,7 @@
       stop(t);
       t.style.display = state === 'gone' ? 'none' : '';
       t.style.zIndex = state === 'now' ? 2 : '';
+      t.style.width = state === 'now' ? 'auto' : '64px'; // the held capsule fits the whole name
       t.style.transform = state === 'now' ? claw.HOLD : claw.tokenAt(home).transform;
       if (state === 'now') claw.setArm(stage, W / 2, 22);
     },
@@ -509,7 +514,7 @@
           () => moveArm(cx, hy + 4, 350),
         ] : []),
         () => lift(22, 600),
-        () => Promise.all([moveArm(W / 2, 22, 500), play(stage, t, [up(22), { transform: claw.HOLD }], { duration: 500 })]),
+        () => { t.style.width = 'auto'; return Promise.all([moveArm(W / 2, 22, 500), play(stage, t, [up(22), { transform: claw.HOLD }], { duration: 500 })]); },
       ];
     },
   });
@@ -517,7 +522,7 @@
   // Slips come out of an upside-down top hat and unfold.
   const hat = drawStyle({
     build(stage) {
-      const card = el(stage, 'position:absolute;left:50%;top:8px;translate:-50% 0;max-width:220px;padding:6px 14px;border-radius:4px;background:#eceef2;color:#1c1d22;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,.4);visibility:hidden;');
+      const card = el(stage, 'position:absolute;left:50%;top:8px;translate:-50% 0;max-width:220px;padding:6px 14px;border-radius:4px;background:#eceef2;color:#1c1d22;font-size:26px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,.4);visibility:hidden;');
       const slip = el(stage, 'position:absolute;left:68px;top:80px;width:24px;height:12px;border-radius:2px;background:#eceef2;visibility:hidden;');
       const body = el(stage, 'position:absolute;left:20px;top:70px;width:120px;height:72px;transform-origin:50% 0;');
       el(body, 'position:absolute;left:0;top:0;width:120px;height:10px;border-radius:5px;background:#3a3d47;'); // brim
@@ -555,7 +560,8 @@
   });
 
   // Rubber ducks float around a water channel; one is lifted and turned over to read the name on its bottom.
-  const DUCK = '<svg viewBox="0 0 40 32" width="30" height="24" style="display:block"><ellipse cx="17" cy="21" rx="15" ry="9" fill="#ffcc4d"/><path d="M3 18q-3-9 6-7z" fill="#ffcc4d"/><circle cx="27" cy="11" r="8" fill="#ffcc4d"/><path d="M33 10l7 2-7 3z" fill="#ff9f43"/><circle cx="29" cy="9" r="1.6" fill="#1c1d22"/></svg>';
+  const DUCK_COLORS = ['#ffcc4d', '#ff6b6b', '#3ddc97', '#b07cff', '#2ec4f1', '#ff7cc8', '#4f7cff']; // no orange: the beak is orange
+  const duckSvg = (c) => `<svg viewBox="0 0 40 32" width="30" height="24" style="display:block"><ellipse cx="17" cy="21" rx="15" ry="9" fill="${c}"/><path d="M3 18q-3-9 6-7z" fill="${c}"/><circle cx="27" cy="11" r="8" fill="${c}"/><path d="M33 10l7 2-7 3z" fill="#ff9f43"/><circle cx="29" cy="9" r="1.6" fill="#1c1d22"/></svg>`;
   const TRACK = { cx: 128, cy: 62, a: 78, r: 36 }; // a stadium: straights 2a long, ends of radius r
   // Point on the channel's center line at fraction p of a lap, clockwise from the top-left, with heading (1 right, -1 left).
   const trackAt = (p) => {
@@ -574,8 +580,9 @@
       const items = new Map(shuffle(order).map((n, i, all) => {
         const d = el(stage, 'position:absolute;left:0;top:0;width:0;height:0;'); // a point: children center on it, so scale() grows around it
         const top = el(d, 'position:absolute;translate:-50% -60%;');
-        top.innerHTML = DUCK; // constant markup, no user text
-        const bottom = el(d, 'position:absolute;translate:-50% -50%;max-width:72px;padding:3px 9px;border-radius:50%;background:#ffcc4d;color:#1c1d22;font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;', n);
+        const color = DUCK_COLORS[i % DUCK_COLORS.length];
+        top.innerHTML = duckSvg(color); // our own markup, no user text
+        const bottom = el(d, `position:absolute;translate:-50% -50%;max-width:96px;padding:3px 9px;border-radius:50%;background:${color};color:#1c1d22;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, n);
         return [n, { d, top, bottom, off: i / all.length }];
       }));
       stage.s = { water, items, phase: 0, swimming: false };
