@@ -6,15 +6,6 @@
   const { shuffle, wheelStop, wheelAt } = globalThis.StandeeLogic;
   const COLORS = ['#4f7cff', '#ffcc4d', '#ff6b6b', '#3ddc97', '#b07cff', '#ff9f43', '#2ec4f1', '#ff7cc8'];
   const BOX = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);';
-  const PILL = 'font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:1px 6px;border-radius:999px;background:#ffcc4d;color:#1c1d22;';
-
-  // "NEXT  Jane" line under the wheel and the die; empty on the last speaker.
-  const nextCaption = (caption, name) => {
-    caption.innerHTML = '';
-    if (name === undefined) return;
-    const tag = el(caption, `display:inline-block;margin-right:6px;${PILL}`, 'next');
-    caption.append(tag, name);
-  };
 
   const play = (stage, el, keyframes, opts) =>
     el.animate(keyframes, { fill: 'forwards', easing: 'ease-in-out', ...opts, ...((stage.skipped || stage.instant) && { duration: 0, delay: 0 }) }).finished;
@@ -41,7 +32,7 @@
     async intro(stage, order) {
       settle(stage);
       const { H } = slot;
-      // Three rows visible, faded top and bottom; the middle row is the payline, the row below is up next.
+      // Three rows visible, faded top and bottom; the middle row is the payline. Rows past it stay blank until they come up.
       const win = el(stage, `${BOX}width:220px;height:${H * 3}px;overflow:hidden;border-radius:10px;background:#1c1d22;`);
       const reel = el(win, 'position:absolute;left:0;right:0;top:0;');
       // Ends with a blank row: above the payline means "already spoke", and at the start nobody has.
@@ -49,16 +40,14 @@
       const items = [...spin, ...order].map((n) => el(reel, `height:${H}px;line-height:${H}px;text-align:center;font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 44px;`, n));
       el(win, 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(#1c1d22,transparent 38%,transparent 62%,#1c1d22);');
       const line = el(win, `position:absolute;left:0;right:0;top:${H}px;height:${H}px;pointer-events:none;border-radius:8px;box-shadow:inset 0 0 0 2px #4f7cff;`);
-      const next = el(win, `position:absolute;right:8px;top:${H * 2 + 13}px;display:none;${PILL}`, 'next'); // shown by apply() once the reel lands
-      stage.s = { reel, items, base: spin.length, pos: H - spin.length * H, next };
+      stage.s = { reel, items, base: spin.length, pos: H - spin.length * H };
       await play(stage, reel, [{ transform: `translateY(${H}px)` }, { transform: `translateY(${stage.s.pos}px)` }], { duration: 2000, easing: 'cubic-bezier(.15,.75,.2,1.02)' });
       slot.apply(stage, order, 0);
       await play(stage, line, [{ boxShadow: 'inset 0 0 0 2px #4f7cff' }, { boxShadow: 'inset 0 0 0 4px #ffcc4d' }, { boxShadow: 'inset 0 0 0 2px #4f7cff' }], { duration: 400 });
     },
     apply(stage, order, idx) {
-      const { items, base, next } = stage.s;
-      items.slice(base).forEach((it, i) => { it.textContent = order[i] ?? ''; }); // Skip removes people, so clear rows past the end
-      next.style.display = idx + 1 < order.length ? '' : 'none';
+      const { items, base } = stage.s;
+      items.slice(base).forEach((it, i) => { it.textContent = i <= idx ? order[i] ?? '' : ''; }); // nobody's turn is shown early
     },
     async step(stage, order, idx) {
       settle(stage);
@@ -78,7 +67,6 @@
       const deck = shuffle(order).map((n, i) => {
         const c = el(col, `position:absolute;left:50%;top:14px;width:180px;height:26px;margin-left:-90px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-weight:700;color:#1c1d22;background:${COLORS[i % COLORS.length]};box-shadow:0 2px 6px rgba(0,0,0,.4);transition:scale .3s,opacity .3s,outline-color .3s;outline:2px solid transparent;`);
         el(c, 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 40px;', n);
-        el(c, `position:absolute;right:5px;top:6px;display:none;${PILL}background:#1c1d22;color:#ffcc4d;`, 'next');
         return c;
       });
       await Promise.all(deck.map((c, i) => {
@@ -110,7 +98,6 @@
         c.style.scale = i === idx ? '1.1' : '1';
         c.style.outlineColor = i === idx ? '#eceef2' : 'transparent';
         c.style.zIndex = i === idx ? 1 : 0;
-        c.lastChild.style.display = i === idx + 1 ? '' : 'none';
       });
     },
     async step(stage, order, idx) {
@@ -167,8 +154,7 @@
       pointer.setAttribute('fill', '#eceef2');
       svg.append(g, hub, pointer);
       stage.append(svg);
-      const caption = el(stage, 'position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:#9aa0ad;');
-      stage.s = { svg, g, parts, slices, caption, rot: wheel.stopAt(slices, order[0], 0) };
+      stage.s = { svg, g, parts, slices, rot: wheel.stopAt(slices, order[0], 0) };
       await wheel.spin(stage, seq, play(stage, g, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${stage.s.rot}deg)` }], { duration: 2600, easing: 'cubic-bezier(.12,.7,.12,1)' }));
       wheel.apply(stage, order, 0);
       await play(stage, svg, [{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 300 });
@@ -203,7 +189,6 @@
         p.shape.setAttribute('fill', !waiting.has(p.name) ? '#3a3d47' : p.color);
         p.text.setAttribute('fill', !waiting.has(p.name) ? '#6b7080' : '#1c1d22');
       }
-      nextCaption(stage.s.caption, order[idx + 1]);
     },
     async step(stage, order, idx) {
       const seq = settle(stage);
@@ -218,15 +203,13 @@
     async intro(stage, order) {
       settle(stage);
       const box = el(stage, `position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:120px;max-width:220px;padding:12px 16px;border-radius:14px;background:#eceef2;color:#1c1d22;text-align:center;font-size:20px;font-weight:800;box-shadow:0 6px 0 #9aa0ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, order[0]);
-      const caption = el(stage, 'position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12px;color:#9aa0ad;');
-      stage.s = { box, caption };
+      stage.s = { box };
       await dice.tumble(stage, order, 1500);
       dice.apply(stage, order, 0);
       await Promise.all([dice.pop(stage), confetti(stage)]);
     },
     tumble(stage, order, duration) {
       const { box } = stage.s;
-      stage.s.caption.textContent = '';
       stage.flick = setInterval(() => { box.textContent = order[Math.floor(Math.random() * order.length)]; }, 80);
       return play(stage, box, [
         { transform: 'translate(-50%,-50%) rotate(0) scale(1)' },
@@ -239,7 +222,6 @@
     pop: (stage) => play(stage, stage.s.box, [{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-50%) scale(1.3)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 350, easing: 'cubic-bezier(.3,1.6,.5,1)' }),
     apply(stage, order, idx) {
       stage.s.box.textContent = order[idx];
-      nextCaption(stage.s.caption, order[idx + 1]);
     },
     async step(stage, order, idx) {
       const seq = settle(stage);
@@ -274,7 +256,7 @@
   //   build(stage, order)        draws everything and sets stage.s
   //   place(stage, name, state)  snaps one name to 'pool' | 'now' | 'gone' (spoke or skipped), no animation
   //   pick(stage, name, first)   a list of animation steps that draw `name` and end in its 'now' look
-  //   next(stage, order, idx)    shows who is up next
+  //   update(stage, order, idx)  optional: refresh anything that depends on the whole order
   const drawStyle = (style) => {
     const apply = (stage, order, idx, holdBack) => {
       for (const [n, was] of stage.s.where) {
@@ -282,7 +264,7 @@
         const state = n === holdBack || i > idx ? 'pool' : i === idx ? 'now' : 'gone';
         if (was !== state) { stage.s.where.set(n, state); style.place(stage, n, state); }
       }
-      style.next(stage, order, idx);
+      style.update?.(stage, order, idx);
     };
     const draw = async (stage, seq, order, idx, first) => {
       apply(stage, order, idx, order[idx]); // everyone else settles first; the drawn name stays in the pool until picked
@@ -340,8 +322,6 @@
         const badge = r.firstChild;
         badge.style.visibility = '';
         badge.textContent = i < 0 ? '–' : i + 1;
-        badge.style.background = i === idx + 1 ? '#ffcc4d' : '#1c1d22'; // up next
-        badge.style.color = i === idx + 1 ? '#1c1d22' : '#eceef2';
         r.style.opacity = i < idx ? '.35' : '1';
         r.style.outlineColor = i === idx ? '#eceef2' : 'transparent';
       }
@@ -375,7 +355,6 @@
         line.style.cssText = 'overflow:hidden;text-overflow:ellipsis;' + (i === idx ? 'color:#fff;font-weight:700;background:#4f7cff33;' : i < idx ? 'color:#5c6170;' : '');
         el(line, 'display:inline;', `${i === idx ? '▶' : i < idx ? '✓' : ' '} ${String(i + 1).padStart(2)}  `);
         el(line, 'display:inline;', n);
-        if (i === idx + 1) el(line, 'display:inline;color:#ffcc4d;', '  ← next');
         return line;
       }));
     },
@@ -397,12 +376,11 @@
       const inDrum = () => { const a = Math.random() * 2 * Math.PI, d = Math.sqrt(Math.random()) * 40; return [54 + Math.cos(a) * d, 58 + Math.sin(a) * d]; };
       el(stage, 'position:absolute;left:8px;top:12px;width:116px;height:116px;border-radius:50%;border:3px solid #3a3d47;background:radial-gradient(circle at 35% 30%,#2a2c33,#16171b);');
       const label = el(stage, 'position:absolute;left:132px;right:4px;top:40px;text-align:center;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
-      const caption = el(stage, 'position:absolute;left:132px;right:4px;top:84px;text-align:center;font-size:12px;color:#9aa0ad;');
       const items = new Map(order.map((n, i) => {
         const b = el(stage, `position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#1c1d22;background:${COLORS[i % COLORS.length]};box-shadow:inset -3px -3px 0 rgba(0,0,0,.18);`, ([...n][0] || '').toUpperCase());
         return [n, { b, home: inDrum() }];
       }));
-      stage.s = { label, caption, items, inDrum };
+      stage.s = { label, items, inDrum };
     },
     place(stage, name, state) {
       const { b, home } = stage.s.items.get(name);
@@ -411,7 +389,6 @@
       b.style.transform = `translate(${home[0]}px,${home[1]}px)`;
       if (state === 'now') { stop(stage.s.label); stage.s.label.textContent = name; }
     },
-    next: (stage, order, idx) => nextCaption(stage.s.caption, order[idx + 1]),
     pick(stage, name, first) {
       const { items, label, inDrum } = stage.s;
       const { b, home } = items.get(name);
@@ -440,7 +417,7 @@
         for (let x = (row % 2 ? 18 : 6); x < W; x += 24) el(stage, `position:absolute;left:${x - 2}px;top:${30 + row * 14}px;width:4px;height:4px;border-radius:50%;background:#4a4d58;`);
       }
       const items = new Map(slots.map((n, i) => {
-        const slot = el(stage, `position:absolute;left:${i * w}px;width:${w}px;top:86px;bottom:0;padding-top:16px;display:flex;justify-content:center;border-left:${i ? '1px solid #3a3d47' : '0'};border-top:3px solid transparent;font-size:10px;font-weight:700;color:#9aa0ad;transition:opacity .3s,color .3s,background .3s;`);
+        const slot = el(stage, `position:absolute;left:${i * w}px;width:${w}px;top:86px;bottom:0;padding-top:16px;display:flex;justify-content:center;border-left:${i ? '1px solid #3a3d47' : '0'};font-size:10px;font-weight:700;color:#9aa0ad;transition:opacity .3s,color .3s,background .3s;`);
         el(slot, `white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${vertical ? 'max-height:44px;writing-mode:vertical-rl;rotate:180deg;' : `max-width:${w - 6}px;`}`, n);
         const ball = el(stage, 'position:absolute;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#eceef2;box-shadow:inset -2px -2px 0 #9aa0ad;');
         return [n, { slot, ball, x: i * w + w / 2 }];
@@ -456,9 +433,6 @@
       slot.style.color = state === 'now' ? '#eceef2' : '#9aa0ad';
       slot.style.background = state === 'now' ? '#4f7cff33' : 'transparent';
       if (state === 'now') { stop(stage.s.label); stage.s.label.textContent = name; }
-    },
-    next(stage, order, idx) {
-      for (const [n, it] of stage.s.items) it.slot.style.borderTopColor = n === order[idx + 1] ? '#ffcc4d' : 'transparent';
     },
     pick(stage, name, first) {
       const { label, items } = stage.s;
@@ -488,7 +462,7 @@
       const items = new Map(pile.map((n, i) => {
         const row = Math.floor(i / 4), inRow = Math.min(4, pile.length - row * 4), cell = (W - 8) / inRow;
         const home = [4 + (i % 4) * cell + (cell - 64) / 2 + (Math.random() - 0.5) * 8, 124 - row * 18, (Math.random() - 0.5) * 24];
-        const t = el(stage, `position:absolute;left:0;top:0;width:64px;height:20px;padding:0 6px;border-radius:10px;font-size:10px;font-weight:800;line-height:20px;text-align:center;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:2px solid transparent;outline-offset:1px;`, n);
+        const t = el(stage, `position:absolute;left:0;top:0;width:64px;height:20px;padding:0 6px;border-radius:10px;font-size:10px;font-weight:800;line-height:20px;text-align:center;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, n);
         return [n, { t, home }];
       }));
       el(stage, 'position:absolute;left:0;right:0;top:0;height:4px;background:#3a3d47;'); // rail
@@ -513,9 +487,6 @@
       t.style.zIndex = state === 'now' ? 2 : '';
       t.style.transform = state === 'now' ? claw.HOLD : claw.tokenAt(home).transform;
       if (state === 'now') claw.setArm(stage, W / 2, 22);
-    },
-    next(stage, order, idx) {
-      for (const [n, { t }] of stage.s.items) t.style.outlineColor = n === order[idx + 1] ? '#ffcc4d' : 'transparent';
     },
     pick(stage, name, first) {
       const s = stage.s;
@@ -552,8 +523,7 @@
       el(body, 'position:absolute;left:0;top:0;width:120px;height:10px;border-radius:5px;background:#3a3d47;'); // brim
       const crown = el(body, 'position:absolute;left:22px;top:10px;width:76px;height:62px;border-radius:0 0 8px 8px;background:#2a2c33;');
       const count = el(crown, 'margin-top:6px;padding:2px 0;text-align:center;font-size:10px;font-weight:800;color:#1c1d22;background:#b07cff;');
-      const caption = el(stage, 'position:absolute;left:150px;right:4px;top:96px;text-align:center;font-size:12px;color:#9aa0ad;');
-      stage.s = { card, slip, body, count, caption };
+      stage.s = { card, slip, body, count };
     },
     place(stage, name, state) {
       if (state !== 'now') return;
@@ -562,8 +532,7 @@
       card.textContent = name;
       card.style.visibility = '';
     },
-    next(stage, order, idx) {
-      nextCaption(stage.s.caption, order[idx + 1]);
+    update(stage, order, idx) {
       stage.s.count.textContent = `${order.length - idx - 1} left`;
     },
     pick(stage, name, first) {
@@ -601,8 +570,7 @@
   const ducks = drawStyle({
     HELD: `translate(${TRACK.cx}px,${TRACK.cy}px) scale(2)`,
     build(stage, order) {
-      el(stage, 'position:absolute;left:1px;top:13px;width:254px;height:98px;border-radius:49px;border:26px solid #2563c9;box-shadow:inset 0 0 0 2px #1b4a99,0 0 0 2px #1b4a99;');
-      const caption = el(stage, 'position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:#9aa0ad;');
+      const water = el(stage, 'position:absolute;left:1px;top:13px;width:254px;height:98px;border-radius:49px;border:26px solid #2563c9;box-shadow:inset 0 0 0 2px #1b4a99,0 0 0 2px #1b4a99;');
       const items = new Map(shuffle(order).map((n, i, all) => {
         const d = el(stage, 'position:absolute;left:0;top:0;width:0;height:0;'); // a point: children center on it, so scale() grows around it
         const top = el(d, 'position:absolute;translate:-50% -60%;');
@@ -610,7 +578,7 @@
         const bottom = el(d, 'position:absolute;translate:-50% -50%;max-width:72px;padding:3px 9px;border-radius:50%;background:#ffcc4d;color:#1c1d22;font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;', n);
         return [n, { d, top, bottom, off: i / all.length }];
       }));
-      stage.s = { caption, items, phase: 0, swimming: false };
+      stage.s = { water, items, phase: 0, swimming: false };
     },
     swimTo(it, p, bob = 0) {
       it.pos = trackAt(p);
@@ -618,7 +586,7 @@
       it.top.style.scale = it.pos[2] < 0 ? '-1 1' : '';
     },
     // Swims every pooled duck each frame. Stops a minute after the stage leaves the page (standup ended);
-    // next() restarts it if the panel was minimized that long.
+    // update() restarts it if the panel was minimized that long.
     swim(stage) {
       const s = stage.s;
       let last = performance.now(), seen = last;
@@ -644,8 +612,7 @@
       if (state === 'now') it.d.style.transform = ducks.HELD;
       else ducks.swimTo(it, s.phase + it.off);
     },
-    next(stage, order, idx) {
-      nextCaption(stage.s.caption, order[idx + 1]);
+    update(stage) {
       if (!stage.s.swimming && !stage.instant) ducks.swim(stage);
     },
     pick(stage, name, first) {
@@ -653,7 +620,7 @@
       const c = [TRACK.cx, TRACK.cy];
       const at = ([x, y], k = 1, ky = k) => ({ transform: `translate(${x}px,${y}px) scale(${k},${ky})` });
       return [
-        () => play(stage, s.caption, [{ opacity: 1 }, { opacity: 1 }], { duration: first ? 1500 : 300 }), // watch them swim a moment
+        () => play(stage, s.water, [{ opacity: 1 }, { opacity: 1 }], { duration: first ? 1500 : 300 }), // watch them swim a moment
         () => {
           s.lifting = name;
           it.d.style.zIndex = 1;

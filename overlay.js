@@ -59,18 +59,16 @@
     .primary:hover:not(:disabled) { background: #6890ff; }
     .icon { background: none; padding: 2px 8px; font-size: 16px; line-height: 1; }
     .link { background: none; color: #9aa0ad; padding: 2px; justify-self: center; text-decoration: underline; }
-    ul, ol { margin: 0; padding: 0; }
-    ul { list-style: none; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+    ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
     ul li { display: flex; align-items: center; gap: 6px; }
     li label { flex: 1; display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
-    ol { padding-left: 22px; color: #9aa0ad; }
     input[type=text], input[type=number] { background: #121317; border: 1px solid #3a3d47; border-radius: 8px; padding: 6px 8px; width: 100%; }
     form, .row { display: flex; gap: 6px; align-items: center; }
     .row { white-space: nowrap; }
     .row input[type=number] { width: 90px; }
     .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
     .muted { color: #9aa0ad; margin: 0; font-size: 12px; }
-    .name { margin: 0; font-size: 28px; font-weight: 800; text-align: center; word-break: break-word; }
+    .name { margin: 0; min-height: 1.4em; font-size: 28px; font-weight: 800; text-align: center; word-break: break-word; }
     .timer { margin: 0; font-size: 36px; font-variant-numeric: tabular-nums; text-align: center; font-weight: 700; }
     .warn { color: #ffcc4d; }
     .over { color: #ff6b6b; }
@@ -105,14 +103,13 @@
       ${run.stage && run.style === 'wheel'
         // Screen readers get the settled name; the visible copy follows the pointer while the wheel turns.
         ? `<p class="name"><span class="sr" aria-live="polite">${anim ? '' : esc(order[idx])}</span><span class="live" aria-hidden="true">${esc(run.stage.s?.shown ?? '')}</span></p>`
-        : `<p class="name ${run.stage ? 'sr' : ''}" aria-live="polite">${anim ? '' : esc(order[idx])}</p>`}
+        : `<p class="name" aria-live="polite">${anim || run.stepping ? '' : esc(order[idx])}</p>`}
       ${limit() ? `<p class="timer" role="timer">${fmt(limit())}</p><div class="bar"><i></i></div><p class="sr alert" aria-live="assertive"></p>` : ''}
       <div class="btns">
         <button data-a="prev" ${idx ? '' : 'disabled'}>← Prev</button>
         <button data-a="skip" title="Leave them out of this standup">Skip</button>
         <button class="primary" data-a="next">Next →</button>
       </div>
-      ${!run.stage && idx + 1 < order.length ? `<div><p class="muted">Up next</p><ol>${order.slice(idx + 1).map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>` : ''}
       <button class="link" data-a="stop">End standup</button>`;
   };
 
@@ -228,8 +225,15 @@
     Object.assign(run, next);
     run.turnStart = Date.now();
     if (done()) run.endedAt = Date.now();
+    // Hold the big name back until the visual lands, so it doesn't give the pick away (the wheel shows its own live name).
+    const hold = (run.stepping = run.stage && !done() && run.style !== 'wheel' ? {} : null);
     render();
-    if (run.stage && !done()) anims[run.style].step(run.stage, run.order, run.idx).catch(() => {});
+    if (run.stage && !done()) anims[run.style].step(run.stage, run.order, run.idx).catch(() => {}).then(() => {
+      if (!hold || run?.stepping !== hold) return;
+      run.stepping = null;
+      const name = root.querySelector('p.name');
+      if (name) name.textContent = run.order[run.idx];
+    });
     if (done() && !reduceMotion) anims.confetti(root.querySelector('.card'));
   }
 
