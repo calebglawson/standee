@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { shuffle, fmt, wheelStop, wheelAt } = require('../logic.js');
+const { shuffle, fmt, wheelStop, wheelAt, step } = require('../logic.js');
 
 test('shuffle returns a permutation without mutating input', () => {
   const input = ['a', 'b', 'c', 'd', 'e'];
@@ -38,4 +38,16 @@ test('wheelAt reads back the slice wheelStop landed on, even off-center', () => 
   assert.strictEqual(wheelAt(0, 4), 0);
   assert.strictEqual(wheelAt(-10, 4), 0);
   assert.strictEqual(wheelAt(10, 4), 3);
+});
+
+test('step moves, skips and finishes, and is a no-op going back from the first speaker', () => {
+  const order = ['a', 'b', 'c'];
+  assert.deepStrictEqual(step(order, 0, 1), { order, idx: 1 });
+  const back = step(order, 0, -1);
+  assert.ok(back.order === order && back.idx === 0); // same refs: go() treats this as "nothing changed"
+  assert.deepStrictEqual(step(order, 2, 1), { order, idx: 3 }); // past the last = done
+  assert.deepStrictEqual(step(order, 2, 'skip'), { order: ['a', 'b'], idx: 2 }); // skipping the last = done
+  assert.deepStrictEqual(step(order, 0, 'skip'), { order: ['b', 'c'], idx: 0 });
+  assert.deepStrictEqual(step(['a'], 0, 'skip'), { order: [], idx: 0 });
+  assert.deepStrictEqual(order, ['a', 'b', 'c']);
 });

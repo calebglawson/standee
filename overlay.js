@@ -3,10 +3,11 @@
   if (existing) {
     // Toolbar click toggles visibility; the × button removes it for good.
     existing.style.display = existing.style.display === 'none' ? '' : 'none';
+    existing.dispatchEvent(new Event('standee:show')); // the first run pulls it back inside a window that shrank while hidden
     return;
   }
 
-  const { shuffle, fmt } = globalThis.StandeeLogic;
+  const { shuffle, fmt, step } = globalThis.StandeeLogic;
   const anims = globalThis.StandeeAnims;
   const STYLES = { slot: 'Slot machine', cards: 'Cards', wheel: 'Wheel', dice: 'Dice', random: 'Random', none: 'None' };
   const LOGO = '<svg viewBox="20 14 64 100" width="12" height="18" aria-hidden="true"><circle cx="52" cy="34" r="16" fill="#4f7cff"/><rect x="28" y="54" width="48" height="46" rx="16" fill="#4f7cff"/><rect x="20" y="102" width="64" height="10" rx="5" fill="#c8a67a"/></svg>';
@@ -16,7 +17,7 @@
   const host = document.createElement('div');
   host.id = 'standee-host';
   host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;';
-  const root = host.attachShadow({ mode: 'open' });
+  const root = host.attachShadow({ mode: 'closed' }) // closed: page scripts and session recorders can't read the roster;
   document.documentElement.append(host);
 
   let roster = []; // [{ name, here }]
@@ -152,16 +153,15 @@
     const sec = Math.ceil(left);
     const warn = left > 0 && sec <= 10;
     for (const el of root.querySelectorAll('.timer, .timer-mini')) {
-      el.textContent = (el.classList.contains('timer-mini') ? '· ' : '') + fmt(left);
+      el.textContent = (el.classList.contains('timer-mini') ? '· ' : '') + fmt(Math.ceil(left)); // ceil, like sec, so digits change with the ticks
       el.classList.toggle('warn', warn);
       el.classList.toggle('over', left <= 0);
     }
     const bar = root.querySelector('.bar');
     if (bar) {
-      bar.firstChild.style.width = Math.max(0, Math.min(1, left / limit())) * 100 + '%';
+      bar.firstChild.style.width = (left <= 0 ? 1 : Math.min(1, left / limit())) * 100 + '%';
       bar.classList.toggle('warn', warn);
       bar.classList.toggle('over', left <= 0);
-      if (left <= 0) bar.firstChild.style.width = '100%';
     }
     if (run.cueFor !== run.turnStart) Object.assign(run, { cueFor: run.turnStart, lastSec: null, dinged: false }); // new turn
     if (warn && sec !== run.lastSec) {
@@ -215,7 +215,7 @@
     stage.getAnimations({ subtree: true }).forEach((a) => a.finish());
   }
 
-  async function go(step) {
+  async function go(how) {
     if (run?.anim) {
       const r = run;
       skipAnims(r.stage);
@@ -223,11 +223,9 @@
       if (run !== r) return;
     }
     if (!run || done()) return;
-    if (step === 'skip') {
-      run.order.splice(run.idx, 1); // out of this standup, as if unticked; the saved roster is untouched
-    } else {
-      run.idx = Math.max(0, run.idx + step);
-    }
+    const next = step(run.order, run.idx, how); // skip leaves the saved roster untouched
+    if (next.order === run.order && next.idx === run.idx) return; // ← on the first speaker: keep their clock running
+    Object.assign(run, next);
     run.turnStart = Date.now();
     if (done()) run.endedAt = Date.now();
     render();
@@ -241,7 +239,7 @@
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'close') { clearInterval(ticker); host.remove(); }
+    if (a === 'close') { clearInterval(ticker); removeEventListener('resize', fit); host.remove(); }
     else if (a === 'mini') { mini = !mini; render(); }
     else if (a === 'rm') { roster.splice(Number(b.dataset.i), 1); save(); render(); }
     else if (a === 'start') start();
@@ -277,7 +275,7 @@
   root.addEventListener('keydown', (e) => {
     if (e.target.classList.contains('grip')) {
       const d = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1 }[e.key];
-      if (d) { e.preventDefault(); e.stopPropagation(); resize(scale + d); }
+      if (d) { e.preventDefault(); e.stopPropagation(); resize(scale + d); if (host.style.left) savePos(); else save(); }
       return;
     }
     if (!run || e.target.tagName === 'INPUT') return;
@@ -294,16 +292,24 @@
     save();
   }
 
-  // Put it back where it was, pulled inside the window in case this page or window is smaller.
-  function placeAtSavedPos() {
-    if (!pos) return;
-    const r = host.getBoundingClientRect();
+  // Move to (left, top), kept inside the window with at least the header showing.
+  function place(left, top) {
+    const { width } = host.getBoundingClientRect();
     Object.assign(host.style, {
-      left: Math.max(0, Math.min(innerWidth - r.width, pos.left)) + 'px',
-      top: Math.max(0, Math.min(innerHeight - 40, pos.top)) + 'px',
+      left: Math.max(0, Math.min(innerWidth - width, left)) + 'px',
+      top: Math.max(0, Math.min(innerHeight - 40, top)) + 'px',
       right: 'auto',
     });
   }
+
+  // After the window shrinks, pull a moved panel back in (the default corner is anchored right, so it stays in).
+  function fit() {
+    if (!host.style.left || host.style.display === 'none') return;
+    const r = host.getBoundingClientRect();
+    place(r.left, r.top);
+  }
+  addEventListener('resize', fit);
+  host.addEventListener('standee:show', fit);
 
   function resize(k) {
     scale = Math.round(Math.max(0.75, Math.min(2.5, k)) * 100) / 100;
@@ -311,8 +317,6 @@
     const r = host.getBoundingClientRect(); // keep it on screen when it grows near an edge
     if (r.right > innerWidth) Object.assign(host.style, { left: Math.max(0, innerWidth - r.width) + 'px', right: 'auto' });
     if (r.bottom > innerHeight) host.style.top = Math.max(0, innerHeight - r.height) + 'px';
-    if (host.style.left) savePos(); // it has left its default corner, so remember where it is
-    else save();
   }
 
   root.addEventListener('pointerdown', (e) => {
@@ -335,11 +339,7 @@
     const r = host.getBoundingClientRect();
     const dx = e.clientX - r.left, dy = e.clientY - r.top;
     header.setPointerCapture(e.pointerId);
-    const move = (ev) => {
-      host.style.left = Math.max(0, Math.min(innerWidth - r.width, ev.clientX - dx)) + 'px';
-      host.style.top = Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy)) + 'px';
-      host.style.right = 'auto';
-    };
+    const move = (ev) => place(ev.clientX - dx, ev.clientY - dy);
     header.addEventListener('pointermove', move);
     header.addEventListener('pointerup', () => { header.removeEventListener('pointermove', move); savePos(); }, { once: true });
   });
@@ -347,7 +347,7 @@
   chrome.storage.local.get('standee', (r) => {
     ({ roster = [], minutes = '', style = 'random', sound = true, scale = 1, pos = null } = r?.standee || {});
     render();
-    placeAtSavedPos();
+    if (pos) place(pos.left, pos.top);
   });
   render();
 })();

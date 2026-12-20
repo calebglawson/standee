@@ -151,7 +151,8 @@
         text.setAttribute('font-size', slices.length > 8 ? 8 : 10);
         text.setAttribute('font-weight', 700);
         text.setAttribute('transform', `rotate(${mid - 90} ${tx} ${ty})`);
-        text.textContent = name.length > 9 ? name.slice(0, 8) + '…' : name;
+        const chars = [...name]; // by code point, so an emoji isn't cut in half
+        text.textContent = chars.length > 9 ? chars.slice(0, 8).join('') + '…' : name;
         g.append(shape, text);
         return { name, shape, text, color: COLORS[i % COLORS.length] };
       });
