@@ -43,7 +43,7 @@
     .grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; padding: 0; border-radius: 0 0 14px 0; cursor: nwse-resize; touch-action: none; z-index: 3;
       background: linear-gradient(135deg, transparent 50%, #4a4d58 50%, #4a4d58 58%, transparent 58%, transparent 70%, #4a4d58 70%, #4a4d58 78%, transparent 78%); }
     .grip:hover { background-color: transparent; filter: brightness(1.6); }
-    header { display: flex; align-items: center; gap: 4px; padding: 8px 10px; background: #2a2c33; cursor: grab; user-select: none; }
+    header { display: flex; align-items: center; gap: 4px; padding: 8px 10px; background: #2a2c33; cursor: grab; user-select: none; touch-action: none; }
     header b { flex: 1; font-weight: 700; letter-spacing: .02em; display: flex; align-items: center; gap: 6px; }
     .stage { position: relative; height: 150px; overflow: hidden; border-radius: 10px; background: #121317; }
     .stage.intro { cursor: pointer; }
@@ -148,7 +148,7 @@
     const sec = Math.ceil(left);
     const warn = left > 0 && sec <= 10;
     for (const el of root.querySelectorAll('.timer, .timer-mini')) {
-      el.textContent = (el.classList.contains('timer-mini') ? '· ' : '') + fmt(Math.ceil(left)); // ceil, like sec, so digits change with the ticks
+      el.textContent = (el.classList.contains('timer-mini') ? '· ' : '') + fmt(sec); // ceil, like sec, so digits change with the ticks
       el.classList.toggle('warn', warn);
       el.classList.toggle('over', left <= 0);
     }
@@ -180,7 +180,7 @@
     if (sound) (audio ||= new AudioContext()).resume();
     const order = shuffle(roster.filter((p) => p.here).map((p) => p.name));
     const keys = Object.keys(STYLES).filter((k) => k !== 'random' && k !== 'none');
-    const pick = style === 'random' ? keys[Math.floor(Math.random() * keys.length)] : style;
+    const pick = STYLES[style] && style !== 'random' ? style : keys[Math.floor(Math.random() * keys.length)]; // unknown saved style: random
     const stage = pick !== 'none' && order.length > 1 ? document.createElement('div') : null;
     if (stage) {
       stage.className = 'stage intro' + (reduceMotion ? ' instant' : '');
@@ -230,7 +230,7 @@
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'close') { clearInterval(ticker); removeEventListener('resize', fit); host.remove(); }
+    if (a === 'close') { clearInterval(ticker); audio?.close(); removeEventListener('resize', fit); chrome.storage.onChanged.removeListener(sync); host.remove(); }
     else if (a === 'mini') { mini = !mini; render(); }
     else if (a === 'rm') { roster.splice(Number(b.dataset.i), 1); save(); render(); }
     else if (a === 'start') start();
@@ -340,5 +340,15 @@
     render();
     if (pos) place(pos.left, pos.top);
   });
+  // Another tab saved: take its roster and settings, so this tab's next save doesn't write back a stale copy.
+  // Scale and position stay per tab. Our own saves arrive here too; they change nothing, so no re-render steals focus.
+  function sync(changes) {
+    const v = changes.standee?.newValue;
+    if (!v) return;
+    const before = JSON.stringify([roster, minutes, style, sound]);
+    ({ roster = [], minutes = '', style = 'random', sound = true } = v);
+    if (!run && JSON.stringify([roster, minutes, style, sound]) !== before) render();
+  }
+  chrome.storage.onChanged.addListener(sync);
   render();
 })();
