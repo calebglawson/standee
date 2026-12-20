@@ -9,7 +9,7 @@
 
   const { shuffle, fmt, step } = globalThis.StandeeLogic;
   const anims = globalThis.StandeeAnims;
-  const STYLES = { slot: 'Slot machine', cards: 'Cards', wheel: 'Wheel', dice: 'Dice', random: 'Random', none: 'None' };
+  const STYLES = { slot: 'Slot machine', cards: 'Cards', wheel: 'Wheel', dice: 'Dice', race: 'Race', balls: 'Lottery balls', pegs: 'Ball drop', claw: 'Claw machine', hat: 'Hat', terminal: 'Terminal', ducks: 'Rubber ducks', random: 'Random', none: 'None' };
   const LOGO = '<svg viewBox="20 14 64 100" width="12" height="18" aria-hidden="true"><circle cx="52" cy="34" r="16" fill="#4f7cff"/><rect x="28" y="54" width="48" height="46" rx="16" fill="#4f7cff"/><rect x="20" y="102" width="64" height="10" rx="5" fill="#c8a67a"/></svg>';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -184,7 +184,7 @@
   async function start() {
     if (sound) (audio ||= new AudioContext()).resume();
     const order = shuffle(roster.filter((p) => p.here).map((p) => p.name));
-    const keys = ['slot', 'cards', 'wheel', 'dice'];
+    const keys = Object.keys(STYLES).filter((k) => k !== 'random' && k !== 'none');
     const pick = style === 'random' ? keys[Math.floor(Math.random() * keys.length)] : style;
     const stage = pick !== 'none' && order.length > 1 ? document.createElement('div') : null;
     if (stage) {
