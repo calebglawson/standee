@@ -10,6 +10,11 @@
   const { shuffle, fmt, step } = globalThis.StandeeLogic;
   const anims = globalThis.StandeeAnims;
   const STYLES = { slot: 'Slot machine', cards: 'Cards', wheel: 'Wheel', dice: 'Dice', race: 'Race', balls: 'Lottery balls', pegs: 'Ball drop', claw: 'Claw machine', hat: 'Hat', terminal: 'Terminal', ducks: 'Rubber ducks', random: 'Random', none: 'None' };
+  const ICON = {
+    close: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    mini: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    expand: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  };
   const LOGO = '<svg viewBox="20 14 64 100" width="12" height="18" aria-hidden="true"><circle cx="52" cy="34" r="16" fill="#4f7cff"/><rect x="28" y="54" width="48" height="46" rx="16" fill="#4f7cff"/><rect x="20" y="102" width="64" height="10" rx="5" fill="#c8a67a"/></svg>';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -19,11 +24,13 @@
   host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;';
   const root = host.attachShadow({ mode: 'closed' }) // closed: page scripts and session recorders can't read the roster;
   document.documentElement.append(host);
+  host.animate(reduceMotion ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { duration: 150, easing: 'ease-out' });
 
   let roster = []; // [{ name, here }]
   let minutes = ''; // '' = no timer
   let style = 'random';
   let sound = true;
+  let theme = 'auto'; // 'auto' follows the system; 'light' | 'dark' override it
   let scale = 1; // whole-panel zoom set by the resize grip, so the animations scale with it
   let pos = null; // { left, top } after the user moves it; null = default top-right corner
   let audio = null; // AudioContext, created on the Start click (browsers block audio without a gesture)
@@ -31,49 +38,56 @@
   let mini = false;
   let ticker = null;
 
-  const save = () => chrome.storage.local.set({ standee: { roster, minutes, style, sound, scale, pos } });
+  const save = () => chrome.storage.local.set({ standee: { roster, minutes, style, sound, theme, scale, pos } });
   const limit = () => (Number(minutes) > 0 ? Number(minutes) * 60 : 0);
   const done = () => run && run.idx >= run.order.length;
 
+  // Dark is the default look; light applies when chosen, or on 'auto' when the system is light.
+  const LIGHT = '--bg: #ffffff; --head: #eef0f4; --sunk: #f4f5f8; --fg: #1c1d22; --muted: #5c6170; --line: #d4d7de; --btn: #e6e8ee; --btn-hover: #dadde5; --warn: #b7791f; --over: #d64545;';
   const CSS = `
     :host { all: initial; }
+    .card { --bg: #1c1d22; --head: #2a2c33; --sunk: #121317; --fg: #eceef2; --muted: #9aa0ad; --line: #3a3d47; --btn: #34363f; --btn-hover: #40434d; --warn: #ffcc4d; --over: #ff6b6b; --accent: #4f7cff; }
+    .card[data-theme=light] { ${LIGHT} }
+    @media (prefers-color-scheme: light) { .card[data-theme=auto] { ${LIGHT} } }
     * { box-sizing: border-box; font: inherit; color: inherit; }
-    .card { position: relative; width: 280px; background: #1c1d22; color: #eceef2; border-radius: 14px;
+    .card { position: relative; width: 280px; background: var(--bg); color: var(--fg); border-radius: 14px;
       box-shadow: 0 10px 30px rgba(0,0,0,.35); font: 14px/1.4 system-ui, sans-serif; overflow: hidden; outline: none; }
     .grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; padding: 0; border-radius: 0 0 14px 0; cursor: nwse-resize; touch-action: none; z-index: 3;
-      background: linear-gradient(135deg, transparent 50%, #4a4d58 50%, #4a4d58 58%, transparent 58%, transparent 70%, #4a4d58 70%, #4a4d58 78%, transparent 78%); }
+      background: linear-gradient(135deg, transparent 50%, var(--muted) 50%, var(--muted) 58%, transparent 58%, transparent 70%, var(--muted) 70%, var(--muted) 78%, transparent 78%); }
     .grip:hover { background-color: transparent; filter: brightness(1.6); }
-    header { display: flex; align-items: center; gap: 4px; padding: 8px 10px; background: #2a2c33; cursor: grab; user-select: none; touch-action: none; }
+    header { display: flex; align-items: center; gap: 4px; padding: 8px 10px; background: var(--head); cursor: grab; user-select: none; touch-action: none; }
     header b { flex: 1; font-weight: 700; letter-spacing: .02em; display: flex; align-items: center; gap: 6px; }
-    .stage { position: relative; height: 150px; overflow: hidden; border-radius: 10px; background: #121317; }
+    .stage { position: relative; height: 150px; overflow: hidden; border-radius: 10px; background: var(--sunk); }
     .stage.intro { cursor: pointer; }
     .stage.instant * { transition: none !important; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    select { background: #121317; border: 1px solid #3a3d47; border-radius: 8px; padding: 6px 8px; flex: 1; }
+    select { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; flex: 1; }
     .body { padding: 12px; display: grid; gap: 10px; }
-    button { cursor: pointer; border: 0; border-radius: 8px; padding: 6px 10px; background: #34363f; }
-    button:hover:not(:disabled) { background: #40434d; }
+    button { cursor: pointer; border: 0; border-radius: 8px; padding: 6px 10px; background: var(--btn); }
+    button:hover:not(:disabled) { background: var(--btn-hover); }
     button:disabled { opacity: .4; cursor: default; }
     button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
-    .primary { background: #4f7cff; color: #fff; font-weight: 600; }
+    .primary { background: var(--accent); color: #fff; font-weight: 600; }
     .primary:hover:not(:disabled) { background: #6890ff; }
-    .icon { background: none; padding: 2px 8px; font-size: 16px; line-height: 1; }
-    .link { background: none; color: #9aa0ad; padding: 2px; justify-self: center; text-decoration: underline; }
+    .icon { background: none; padding: 5px 7px; line-height: 0; }
+    .icon svg { display: block; }
+    .link { background: none; color: var(--muted); padding: 2px; justify-self: center; text-decoration: underline; }
     ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
     ul li { display: flex; align-items: center; gap: 6px; }
     li label { flex: 1; display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
-    input[type=text], input[type=number] { background: #121317; border: 1px solid #3a3d47; border-radius: 8px; padding: 6px 8px; width: 100%; }
+    input[type=text], input[type=number] { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; }
     form, .row { display: flex; gap: 6px; align-items: center; }
     .row { white-space: nowrap; }
     .row input[type=number] { width: 90px; }
     .check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-    .muted { color: #9aa0ad; margin: 0; font-size: 12px; }
+    .muted { color: var(--muted); margin: 0; font-size: 12px; }
     .name { margin: 0; font-size: 28px; font-weight: 800; text-align: center; word-break: break-word; }
     .timer { margin: 0; font-size: 36px; font-variant-numeric: tabular-nums; text-align: center; font-weight: 700; }
-    .warn { color: #ffcc4d; }
-    .over { color: #ff6b6b; }
-    .bar { height: 6px; border-radius: 3px; background: #2a2c33; overflow: hidden; }
-    .bar i { display: block; height: 100%; background: #3ddc97; transition: width .25s linear; }
+    .timer, .timer-mini { transition: color .6s; }
+    .warn { color: var(--warn); }
+    .over { color: var(--over); }
+    .bar { height: 6px; border-radius: 3px; background: var(--head); overflow: hidden; }
+    .bar i { display: block; height: 100%; background: #3ddc97; transition: width .25s linear, background-color .6s; }
     .bar.warn i { background: #ffcc4d; }
     .bar.over i { background: #ff6b6b; }
     .btns { display: flex; gap: 6px; }
@@ -83,10 +97,11 @@
   const setupBody = () => `
     <ul>${roster.map((p, i) => `<li>
       <label><input type="checkbox" data-i="${i}" ${p.here ? 'checked' : ''}> ${esc(p.name)}</label>
-      <button class="icon" data-a="rm" data-i="${i}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('')}</ul>
+      <button class="icon" data-a="rm" data-i="${i}" aria-label="Remove ${esc(p.name)}">${ICON.close}</button></li>`).join('')}</ul>
     <form><input type="text" name="n" placeholder="Add a name" aria-label="Add a name" autocomplete="off"><button>Add</button></form>
     <label class="row">Minutes each <input type="number" data-k="min" min="0" step="0.5" value="${esc(minutes)}" placeholder="no timer"></label>
     <label class="row">Shuffle style <select data-k="style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}" ${k === style ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label class="row">Theme <select data-k="theme">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, v]) => `<option value="${k}" ${k === theme ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" data-k="sound" ${sound ? 'checked' : ''}> Sound: tick last 10s, ding at 0</label>
     <button class="primary" data-a="start" ${roster.some((p) => p.here) ? '' : 'disabled'}>Shuffle &amp; start</button>`;
 
@@ -115,10 +130,10 @@
 
   function render() {
     const hadFocus = !!root.activeElement;
-    root.innerHTML = `<style>${CSS}</style><div class="card" tabindex="-1" style="zoom:${scale}">
+    root.innerHTML = `<style>${CSS}</style><div class="card" tabindex="-1" data-theme="${theme}" style="zoom:${scale}">
       <header><b>${LOGO} Standee</b>
-        <button class="icon" data-a="mini" ${run?.anim ? 'disabled' : ''} aria-label="${mini ? 'Expand' : 'Minimize'}">${mini ? '▢' : '–'}</button>
-        <button class="icon" data-a="close" aria-label="Close">×</button></header>
+        <button class="icon" data-a="mini" ${run?.anim ? 'disabled' : ''} aria-label="${mini ? 'Expand' : 'Minimize'}">${mini ? ICON.expand : ICON.mini}</button>
+        <button class="icon" data-a="close" aria-label="Close">${ICON.close}</button></header>
       <button class="grip" aria-label="Resize (arrow keys)" title="Drag to resize"></button>
       ${mini ? miniBody() : `<div class="body">${run ? runBody() : setupBody()}</div>`}</div>`;
     if (run?.stage) root.querySelector('.stage-slot')?.replaceWith(run.stage); // same element every render, so the visual keeps its state
@@ -251,6 +266,7 @@
 
   root.addEventListener('change', (e) => {
     if (e.target.dataset.k === 'style') { style = e.target.value; save(); return; }
+    if (e.target.dataset.k === 'theme') { theme = root.querySelector('.card').dataset.theme = e.target.value; save(); return; }
     if (e.target.dataset.k === 'sound') { sound = e.target.checked; save(); return; }
     if (e.target.type !== 'checkbox') return;
     roster[Number(e.target.dataset.i)].here = e.target.checked;
@@ -336,7 +352,7 @@
   });
 
   chrome.storage.local.get('standee', (r) => {
-    ({ roster = [], minutes = '', style = 'random', sound = true, scale = 1, pos = null } = r?.standee || {});
+    ({ roster = [], minutes = '', style = 'random', sound = true, theme = 'auto', scale = 1, pos = null } = r?.standee || {});
     render();
     if (pos) place(pos.left, pos.top);
   });
@@ -345,9 +361,10 @@
   function sync(changes) {
     const v = changes.standee?.newValue;
     if (!v) return;
-    const before = JSON.stringify([roster, minutes, style, sound]);
-    ({ roster = [], minutes = '', style = 'random', sound = true } = v);
-    if (!run && JSON.stringify([roster, minutes, style, sound]) !== before) render();
+    const before = JSON.stringify([roster, minutes, style, sound, theme]);
+    ({ roster = [], minutes = '', style = 'random', sound = true, theme = 'auto' } = v);
+    if (JSON.stringify([roster, minutes, style, sound, theme]) !== before && !run) render();
+    else root.querySelector('.card').dataset.theme = theme; // mid-standup: recolor without a re-render
   }
   chrome.storage.onChanged.addListener(sync);
   render();

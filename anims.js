@@ -6,9 +6,20 @@
   const { shuffle, wheelStop, wheelAt } = globalThis.StandeeLogic;
   const COLORS = ['#4f7cff', '#ffcc4d', '#ff6b6b', '#3ddc97', '#b07cff', '#ff9f43', '#2ec4f1', '#ff7cc8'];
   const BOX = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);';
+  // Motion tokens: every Next moves the same way; intros differ in length, not in feel.
+  const EASE = { snap: 'cubic-bezier(.2,0,0,1)', step: 'cubic-bezier(.3,1.25,.5,1)', show: 'cubic-bezier(.12,.7,.12,1)' };
+  const DUR = { snap: 250, step: 500 };
+  const NAME = 'font-size:24px;font-weight:800;'; // the picked name looks the same in every style
 
   const play = (stage, el, keyframes, opts) =>
     el.animate(keyframes, { fill: 'forwards', easing: 'ease-in-out', ...opts, ...((stage.skipped || stage.instant) && { duration: 0, delay: 0 }) }).finished;
+
+  // The picked name arriving: one pop for every style. Reduced motion gets a short fade instead of a cut.
+  const land = (stage, node) => {
+    if (stage.skipped) return Promise.resolve();
+    const k = stage.instant ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.08 }, { opacity: 1, scale: 1 }];
+    return node.animate(k, { duration: stage.instant ? 150 : DUR.snap, easing: EASE.step }).finished.catch(() => {});
+  };
 
   const el = (parent, css, text = '') => {
     const e = document.createElement('div');
@@ -33,28 +44,29 @@
       settle(stage);
       const { H } = slot;
       // Three rows visible, faded top and bottom; the middle row is the payline, with who just went above and who's coming below.
-      const win = el(stage, `${BOX}width:220px;height:${H * 3}px;overflow:hidden;border-radius:10px;background:#1c1d22;`);
+      const win = el(stage, `${BOX}width:220px;height:${H * 3}px;overflow:hidden;border-radius:10px;background:var(--bg);`);
       const reel = el(win, 'position:absolute;left:0;right:0;top:0;');
       // Ends with a blank row: above the payline means "already spoke", and at the start nobody has.
       const spin = [...shuffle(order), ...shuffle(order), ...shuffle(order), ...shuffle(order), ''];
-      const items = [...spin, ...order].map((n) => el(reel, `height:${H}px;line-height:${H}px;text-align:center;font-size:26px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 30px;`, n));
-      el(win, 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(#1c1d22,transparent 38%,transparent 62%,#1c1d22);');
-      const line = el(win, `position:absolute;left:0;right:0;top:${H}px;height:${H}px;pointer-events:none;border-radius:8px;box-shadow:inset 0 0 0 2px #4f7cff;`);
+      const items = [...spin, ...order].map((n) => el(reel, `height:${H}px;line-height:${H}px;text-align:center;${NAME}white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 30px;`, n));
+      el(win, 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--bg),transparent 38%,transparent 62%,var(--bg));');
+      el(win, `position:absolute;left:0;right:0;top:${H}px;height:${H}px;pointer-events:none;border-radius:8px;box-shadow:inset 0 0 0 2px #4f7cff;`);
       stage.s = { reel, items, base: spin.length, pos: H - spin.length * H };
-      await play(stage, reel, [{ transform: `translateY(${H}px)` }, { transform: `translateY(${stage.s.pos}px)` }], { duration: 2000, easing: 'cubic-bezier(.15,.75,.2,1.02)' });
+      await play(stage, reel, [{ transform: `translateY(${H}px)` }, { transform: `translateY(${stage.s.pos}px)` }], { duration: 2000, easing: EASE.show });
       slot.apply(stage, order, 0);
-      await play(stage, line, [{ boxShadow: 'inset 0 0 0 2px #4f7cff' }, { boxShadow: 'inset 0 0 0 4px #ffcc4d' }, { boxShadow: 'inset 0 0 0 2px #4f7cff' }], { duration: 400 });
+      await land(stage, items[spin.length]);
     },
     apply(stage, order, idx) {
       const { items, base } = stage.s;
       items.slice(base).forEach((it, i) => { it.textContent = order[i] ?? ''; }); // Skip removes people, so clear rows past the end
     },
     async step(stage, order, idx) {
-      settle(stage);
+      const seq = settle(stage);
       slot.apply(stage, order, idx);
       const from = stage.s.pos;
       stage.s.pos = slot.H - (stage.s.base + idx) * slot.H;
-      await play(stage, stage.s.reel, [{ transform: `translateY(${from}px)` }, { transform: `translateY(${stage.s.pos}px)` }], { duration: 650, easing: 'cubic-bezier(.3,1.25,.5,1)' });
+      await play(stage, stage.s.reel, [{ transform: `translateY(${from}px)` }, { transform: `translateY(${stage.s.pos}px)` }], { duration: DUR.step, easing: EASE.step });
+      if (stage.seq === seq) await land(stage, stage.s.items[stage.s.base + idx]);
     },
   };
 
@@ -65,7 +77,7 @@
       const { GAP } = cards;
       const col = el(stage, 'position:absolute;inset:0;');
       const deck = shuffle(order).map((n, i) => {
-        const c = el(col, `position:absolute;left:50%;top:14px;width:180px;height:26px;margin-left:-90px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-weight:700;color:#1c1d22;background:${COLORS[i % COLORS.length]};box-shadow:0 2px 6px rgba(0,0,0,.4);transition:scale .3s,opacity .3s,outline-color .3s;outline:2px solid transparent;`);
+        const c = el(col, `position:absolute;left:50%;top:14px;width:180px;height:26px;margin-left:-90px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-size:17px;font-weight:800;color:#1c1d22;background:${COLORS[i % COLORS.length]};box-shadow:0 2px 6px rgba(0,0,0,.4);transition:scale .3s,opacity .3s,outline-color .3s;outline:2px solid transparent;`);
         el(c, 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 40px;', n);
         return c;
       });
@@ -84,10 +96,11 @@
       await Promise.all(deck.map((c) => {
         const i = order.indexOf(c.firstChild.textContent);
         byPos[i] = c;
-        return play(stage, c, [{ transform: 'none' }, { transform: `translateY(${i * GAP}px)` }], { duration: 280, delay: Math.min(i, 5) * 110, easing: 'cubic-bezier(.3,1.4,.6,1)' });
+        return play(stage, c, [{ transform: 'none' }, { transform: `translateY(${i * GAP}px)` }], { duration: 280, delay: Math.min(i, 5) * 110, easing: EASE.step });
       }));
       stage.s = { col, cards: byPos, colY: 0 };
       cards.apply(stage, order, 0);
+      await land(stage, byPos[0].firstChild);
     },
     apply(stage, order, idx) {
       stage.s.cards.forEach((c, i) => {
@@ -96,16 +109,17 @@
         c.style.opacity = i < idx ? '.35' : '1';
         c.firstChild.style.textDecoration = i < idx ? 'line-through' : 'none';
         c.style.scale = i === idx ? '1.4' : '1'; // big enough to read the current name
-        c.style.outlineColor = i === idx ? '#eceef2' : 'transparent';
+        c.style.outlineColor = i === idx ? 'var(--fg)' : 'transparent';
         c.style.zIndex = i === idx ? 1 : 0;
       });
     },
     async step(stage, order, idx) {
-      settle(stage);
+      const seq = settle(stage);
       cards.apply(stage, order, idx);
       const from = stage.s.colY;
       stage.s.colY = -Math.max(0, idx - 1) * cards.GAP; // keep one finished card visible above the current one
-      await play(stage, stage.s.col, [{ transform: `translateY(${from}px)` }, { transform: `translateY(${stage.s.colY}px)` }], { duration: 550, easing: 'cubic-bezier(.3,1.2,.5,1)' });
+      await play(stage, stage.s.col, [{ transform: `translateY(${from}px)` }, { transform: `translateY(${stage.s.colY}px)` }], { duration: DUR.step, easing: EASE.step });
+      if (stage.seq === seq) await land(stage, stage.s.cards[idx].firstChild);
     },
   };
 
@@ -128,7 +142,7 @@
         shape.setAttribute('d', `M${C} ${C} L${x1} ${y1} A${R} ${R} 0 ${s > 180 ? 1 : 0} 1 ${x2} ${y2} Z`);
         const color = COLORS[i % COLORS.length];
         shape.setAttribute('fill', color); // colored from the start, or SVG paints it black and the spin is invisible
-        shape.setAttribute('stroke', '#1c1d22');
+        shape.style.stroke = 'var(--sunk)';
         shape.setAttribute('stroke-linejoin', 'round');
         shape.style.transition = 'fill .3s';
         const mid = (i + 0.5) * s;
@@ -148,17 +162,17 @@
         return { name, shape, text, color };
       });
       const hub = document.createElementNS(NS, 'circle');
-      hub.setAttribute('cx', C); hub.setAttribute('cy', C); hub.setAttribute('r', 8); hub.setAttribute('fill', '#eceef2');
+      hub.setAttribute('cx', C); hub.setAttribute('cy', C); hub.setAttribute('r', 8); hub.style.fill = 'var(--fg)';
       const pointer = document.createElementNS(NS, 'path');
       pointer.setAttribute('d', `M${C - 8} 0 L${C + 8} 0 L${C} 14 Z`);
-      pointer.setAttribute('fill', '#eceef2');
+      pointer.style.fill = 'var(--fg)';
       svg.append(g, hub, pointer);
       stage.append(svg);
-      const label = el(stage, 'position:absolute;left:0;right:0;top:116px;padding:0 8px;text-align:center;font-size:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+      const label = el(stage, 'position:absolute;left:0;right:0;top:116px;padding:0 8px;text-align:center;' + NAME + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
       stage.s = { svg, g, parts, slices, label, rot: wheel.stopAt(slices, order[0], 0) };
       await wheel.spin(stage, seq, play(stage, g, [{ transform: 'rotate(0deg)' }, { transform: `rotate(${stage.s.rot}deg)` }], { duration: 2600, easing: 'cubic-bezier(.12,.7,.12,1)' }));
       wheel.apply(stage, order, 0);
-      await play(stage, svg, [{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 300 });
+      if (stage.seq === seq) await land(stage, stage.s.label);
     },
     // While the wheel turns, show the name under the pointer every frame,
     // so the name below the wheel ticks along with it instead of popping in after it stops.
@@ -187,7 +201,7 @@
     apply(stage, order, idx) {
       const waiting = new Set(order.slice(idx)); // greys both people who spoke and people skipped
       for (const p of stage.s.parts) {
-        p.shape.setAttribute('fill', !waiting.has(p.name) ? '#3a3d47' : p.color);
+        p.shape.style.fill = !waiting.has(p.name) ? 'var(--line)' : p.color;
         p.text.setAttribute('fill', !waiting.has(p.name) ? '#6b7080' : '#1c1d22');
       }
     },
@@ -196,18 +210,19 @@
       wheel.apply(stage, order, idx);
       const from = stage.s.rot;
       stage.s.rot = wheel.stopAt(stage.s.slices, order[idx], from);
-      await wheel.spin(stage, seq, play(stage, stage.s.g, [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${stage.s.rot}deg)` }], { duration: 900, easing: 'cubic-bezier(.2,.7,.2,1)' }));
+      await wheel.spin(stage, seq, play(stage, stage.s.g, [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${stage.s.rot}deg)` }], { duration: 900, easing: EASE.show })); // longer than DUR.step: a spin needs time to read
+      if (stage.seq === seq) await land(stage, stage.s.label);
     },
   };
 
   const dice = {
     async intro(stage, order) {
       settle(stage);
-      const box = el(stage, `position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:120px;max-width:220px;padding:12px 16px;border-radius:14px;background:#eceef2;color:#1c1d22;text-align:center;font-size:26px;font-weight:800;box-shadow:0 6px 0 #9aa0ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, order[0]);
+      const box = el(stage, `position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);min-width:120px;max-width:220px;padding:12px 16px;border-radius:14px;background:#eceef2;color:#1c1d22;text-align:center;${NAME}box-shadow:0 6px 0 #9aa0ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, order[0]);
       stage.s = { box };
       await dice.tumble(stage, order, 1500);
       dice.apply(stage, order, 0);
-      await Promise.all([dice.pop(stage), confetti(stage)]);
+      await Promise.all([land(stage, stage.s.box), confetti(stage)]);
     },
     tumble(stage, order, duration) {
       const { box } = stage.s;
@@ -220,16 +235,15 @@
         { transform: 'translate(-50%,-50%) rotate(720deg) scale(1)' },
       ], { duration, easing: 'cubic-bezier(.3,.6,.4,1)' }).finally(() => clearInterval(stage.flick));
     },
-    pop: (stage) => play(stage, stage.s.box, [{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-50%) scale(1.3)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 350, easing: 'cubic-bezier(.3,1.6,.5,1)' }),
     apply(stage, order, idx) {
       stage.s.box.textContent = order[idx];
     },
     async step(stage, order, idx) {
       const seq = settle(stage);
-      await dice.tumble(stage, order, 650);
+      await dice.tumble(stage, order, DUR.step);
       if (stage.seq !== seq) return; // a newer step already took over
       dice.apply(stage, order, idx);
-      await dice.pop(stage);
+      await land(stage, stage.s.box);
     },
   };
 
@@ -299,9 +313,9 @@
       settle(stage);
       const lanes = shuffle(order); // lanes differ from the finishing order, so they give nothing away
       const laneH = Math.min(26, 142 / lanes.length);
-      el(stage, 'position:absolute;right:10px;top:0;bottom:0;border-right:2px dashed #4a4d58;');
+      el(stage, 'position:absolute;right:10px;top:0;bottom:0;border-right:2px dashed var(--line);');
       const runners = new Map(lanes.map((n, i) => {
-        const r = el(stage, `position:absolute;left:4px;top:${5 + i * laneH}px;height:${laneH - 2}px;max-width:150px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:999px;font-size:${Math.min(12, laneH - 5)}px;font-weight:700;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;outline:2px solid transparent;transform-origin:right center;transition:opacity .3s,outline-color .3s,transform .3s;`);
+        const r = el(stage, `position:absolute;left:4px;top:${5 + i * laneH}px;height:${laneH - 2}px;max-width:150px;display:flex;align-items:center;gap:4px;padding:0 8px 0 2px;border-radius:999px;font-size:${Math.min(12, laneH - 5)}px;font-weight:700;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;outline:2px solid transparent;transform-origin:right center;transition:opacity .3s,outline-color .3s,transform ${DUR.step}ms ${EASE.step};`);
         el(r, 'min-width:1.5em;border-radius:999px;text-align:center;background:#1c1d22;color:#eceef2;visibility:hidden;'); // place, shown at the finish
         el(r, 'overflow:hidden;text-overflow:ellipsis;', n);
         return [n, r];
@@ -311,12 +325,13 @@
         const r = runners.get(n);
         const fin = W - 16 - r.offsetWidth;
         stage.s.fin.set(n, fin);
-        r.style.transform = `translateX(${fin}px)`; // where it ends up, so apply() only adds the zoom
+        r.style.transform = `translate(${fin}px,0px)`; // where it ends up (same form as apply(), so the zoom transitions)
         let f = 0;
         const mid = [1, 2, 3].map(() => (f = Math.min(0.92, f + 0.1 + Math.random() * 0.25))); // uneven pace, so leads change
         return play(stage, r, [0, ...mid, 1].map((k) => ({ transform: `translateX(${k * fin}px)` })), { duration: 2000 + rank * 220, easing: 'linear' });
       }));
       race.apply(stage, order, 0);
+      await land(stage, stage.s.runners.get(order[0]).lastChild);
     },
     apply(stage, order, idx) {
       for (const [n, r] of stage.s.runners) {
@@ -325,16 +340,19 @@
         badge.style.visibility = '';
         badge.textContent = i < 0 ? '–' : i + 1;
         r.style.opacity = i < idx ? '.35' : '1';
-        r.style.outlineColor = i === idx ? '#eceef2' : 'transparent';
+        r.style.outlineColor = i === idx ? 'var(--fg)' : 'transparent';
         stop(r);
         // zoom inside transform, after the move, so it grows leftward from the finish line; big enough to read
-        r.style.transform = `translateX(${stage.s.fin.get(n)}px)${i === idx ? ' scale(1.8)' : ''}`;
+        // at 2× it's twice as tall, so an edge lane nudges inward to stay inside the 150px stage
+        const h = r.offsetHeight, dy = i === idx ? Math.max(2 - (r.offsetTop - h / 2), Math.min(0, 148 - (r.offsetTop + 1.5 * h))) : 0;
+        r.style.transform = `translate(${stage.s.fin.get(n)}px,${dy}px)${i === idx ? ' scale(2)' : ''}`;
         r.style.zIndex = i === idx ? 1 : '';
       }
     },
     async step(stage, order, idx) {
       settle(stage);
       race.apply(stage, order, idx); // the zoom moves over by CSS transition
+      await land(stage, stage.s.runners.get(order[idx]).lastChild);
     },
   };
 
@@ -343,7 +361,7 @@
     ROW: 16,
     async intro(stage, order) {
       settle(stage);
-      const col = el(stage, 'position:absolute;left:0;right:0;top:0;padding:6px 8px;font:12px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:#9aa0ad;white-space:pre;');
+      const col = el(stage, 'position:absolute;left:0;right:0;top:0;padding:6px 8px;font:12px/16px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);white-space:pre;');
       const cmd = el(col, 'color:#3ddc97;');
       const log = el(col, '');
       const list = el(col, '');
@@ -352,25 +370,27 @@
       await reveal(stage, log, `shuffling ${order.length} people… ok`, 400, { noise: false });
       terminal.apply(stage, order, 0);
       await Promise.all([...list.children].map((line, i) => reveal(stage, line.children[1], order[i], 500, { delay: i * 90 })));
+      await land(stage, list.children[0].children[1]);
     },
     apply(stage, order, idx) {
       stage.s.list.replaceChildren(...order.map((n, i) => {
         const line = document.createElement('div');
-        line.style.cssText = 'overflow:hidden;text-overflow:ellipsis;' + (i === idx ? 'color:#fff;font-weight:700;font-size:20px;line-height:28px;background:#4f7cff33;' : i < idx ? 'color:#5c6170;' : '');
+        line.style.cssText = 'overflow:hidden;text-overflow:ellipsis;' + (i === idx ? `color:var(--fg);${NAME}line-height:30px;background:#4f7cff33;` : i < idx ? 'opacity:.5;' : '');
         el(line, 'display:inline;', `${i === idx ? '▶' : i < idx ? '✓' : ' '} ${String(i + 1).padStart(2)}  `);
-        el(line, 'display:inline;', n);
+        el(line, 'display:inline-block;', n); // inline-block so land() can scale it
         return line;
       }));
     },
     async step(stage, order, idx) {
-      settle(stage);
+      const seq = settle(stage);
       terminal.apply(stage, order, idx);
       const from = stage.s.colY;
       stage.s.colY = -Math.max(0, idx - 1) * terminal.ROW; // keep the current line on row 4, under the two header lines
       await Promise.all([
-        play(stage, stage.s.col, [{ transform: `translateY(${from}px)` }, { transform: `translateY(${stage.s.colY}px)` }], { duration: 400 }),
+        play(stage, stage.s.col, [{ transform: `translateY(${from}px)` }, { transform: `translateY(${stage.s.colY}px)` }], { duration: DUR.step, easing: EASE.step }),
         reveal(stage, stage.s.list.children[idx].children[1], order[idx], 350),
       ]);
+      if (stage.seq === seq) await land(stage, stage.s.list.children[idx].children[1]);
     },
   };
 
@@ -378,8 +398,8 @@
   const balls = drawStyle({
     build(stage, order) {
       const inDrum = () => { const a = Math.random() * 2 * Math.PI, d = Math.sqrt(Math.random()) * 40; return [54 + Math.cos(a) * d, 58 + Math.sin(a) * d]; };
-      el(stage, 'position:absolute;left:8px;top:12px;width:116px;height:116px;border-radius:50%;border:3px solid #3a3d47;background:radial-gradient(circle at 35% 30%,#2a2c33,#16171b);');
-      const label = el(stage, 'position:absolute;left:130px;right:4px;top:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:1.15;font-weight:800;overflow-wrap:anywhere;');
+      el(stage, 'position:absolute;left:8px;top:12px;width:116px;height:116px;border-radius:50%;border:3px solid var(--line);background:radial-gradient(circle at 35% 30%,#2a2c33,#16171b);');
+      const label = el(stage, 'position:absolute;left:130px;right:4px;top:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;' + NAME + 'line-height:1.15;overflow-wrap:anywhere;');
       const items = new Map(order.map((n, i) => {
         const b = el(stage, `position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#1c1d22;background:${COLORS[i % COLORS.length]};box-shadow:inset -3px -3px 0 rgba(0,0,0,.18);`, ([...n][0] || '').toUpperCase());
         return [n, { b, home: inDrum() }];
@@ -405,7 +425,7 @@
         () => {
           b.style.display = 'none';
           label.textContent = name;
-          return play(stage, label, [{ opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1.15 }, { opacity: 1, scale: 1 }], { duration: 300 });
+          return land(stage, label);
         },
       ];
     },
@@ -416,14 +436,14 @@
     build(stage, order) {
       const slots = shuffle(order);
       const w = W / slots.length, vertical = w < 56;
-      const label = el(stage, 'position:absolute;left:0;right:0;top:0;padding:0 8px;text-align:center;font-size:21px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
+      const label = el(stage, 'position:absolute;left:0;right:0;top:0;padding:0 8px;text-align:center;' + NAME + 'line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;');
       for (let row = 0; row < 4; row++) {
-        for (let x = (row % 2 ? 18 : 6); x < W; x += 24) el(stage, `position:absolute;left:${x - 2}px;top:${30 + row * 14}px;width:4px;height:4px;border-radius:50%;background:#4a4d58;`);
+        for (let x = (row % 2 ? 18 : 6); x < W; x += 24) el(stage, `position:absolute;left:${x - 2}px;top:${30 + row * 14}px;width:4px;height:4px;border-radius:50%;background:var(--muted);`);
       }
       const items = new Map(slots.map((n, i) => {
-        const slot = el(stage, `position:absolute;left:${i * w}px;width:${w}px;top:86px;bottom:0;padding-top:16px;display:flex;justify-content:center;border-left:${i ? '1px solid #3a3d47' : '0'};font-size:10px;font-weight:700;color:#9aa0ad;transition:opacity .3s,color .3s,background .3s;`);
+        const slot = el(stage, `position:absolute;left:${i * w}px;width:${w}px;top:86px;bottom:0;padding-top:16px;display:flex;justify-content:center;border-left:${i ? '1px solid var(--line)' : '0'};font-size:10px;font-weight:700;color:var(--muted);transition:opacity .3s,color .3s,background .3s;`);
         el(slot, `white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${vertical ? 'max-height:44px;writing-mode:vertical-rl;rotate:180deg;' : `max-width:${w - 6}px;`}`, n);
-        const ball = el(stage, 'position:absolute;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#eceef2;box-shadow:inset -2px -2px 0 #9aa0ad;');
+        const ball = el(stage, 'position:absolute;left:0;top:0;width:12px;height:12px;border-radius:50%;background:var(--fg);box-shadow:inset -2px -2px 0 rgba(0,0,0,.25);');
         return [n, { slot, ball, x: i * w + w / 2 }];
       }));
       stage.s = { label, items };
@@ -434,7 +454,7 @@
       ball.style.display = state === 'now' ? '' : 'none';
       ball.style.transform = `translate(${x - 6}px,89px)`;
       slot.style.opacity = state === 'gone' ? '.35' : '1';
-      slot.style.color = state === 'now' ? '#eceef2' : '#9aa0ad';
+      slot.style.color = state === 'now' ? 'var(--fg)' : 'var(--muted)';
       slot.style.background = state === 'now' ? '#4f7cff33' : 'transparent';
       if (state === 'now') { stop(stage.s.label); stage.s.label.textContent = name; }
     },
@@ -453,7 +473,7 @@
         },
         () => {
           label.textContent = name;
-          return play(stage, label, [{ opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1.1 }, { opacity: 1, scale: 1 }], { duration: 300 });
+          return land(stage, label);
         },
       ];
     },
@@ -469,14 +489,14 @@
         const t = el(stage, `position:absolute;left:0;top:0;width:64px;max-width:112px;transform-origin:0 0;height:20px;padding:0 6px;border-radius:10px;font-size:10px;font-weight:800;line-height:20px;text-align:center;color:#1c1d22;background:${COLORS[i % COLORS.length]};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`, n);
         return [n, { t, home }];
       }));
-      el(stage, 'position:absolute;left:0;right:0;top:0;height:4px;background:#3a3d47;'); // rail
+      el(stage, 'position:absolute;left:0;right:0;top:0;height:4px;background:var(--line);'); // rail
       const arm = el(stage, 'position:absolute;left:0;top:0;width:30px;z-index:3;');
-      el(arm, 'position:absolute;left:14px;top:0;bottom:8px;width:2px;background:#9aa0ad;');
-      el(arm, 'position:absolute;left:0;bottom:0;width:30px;height:12px;border:3px solid #b8bcc8;border-top:0;border-radius:0 0 10px 10px;');
+      el(arm, 'position:absolute;left:14px;top:0;bottom:8px;width:2px;background:var(--muted);');
+      el(arm, 'position:absolute;left:0;bottom:0;width:30px;height:12px;border:3px solid var(--muted);border-top:0;border-radius:0 0 10px 10px;');
       stage.s = { items, arm };
       claw.setArm(stage, W / 2, 22);
     },
-    HOLD: `translate(${W / 2}px,20px) scale(2) translateX(-50%)`, // top-center under the arm, sized to read
+    HOLD: `translate(${W / 2}px,20px) scale(2.4) translateX(-50%)`, // top-center under the arm, sized to read
     armAt: (x, len) => ({ transform: `translateX(${x - 15}px)`, height: `${len}px` }),
     tokenAt: ([x, y, r]) => ({ transform: `translate(${x}px,${y}px) rotate(${r}deg)` }),
     setArm(stage, x, len) {
@@ -522,7 +542,7 @@
   // Slips come out of an upside-down top hat and unfold.
   const hat = drawStyle({
     build(stage) {
-      const card = el(stage, 'position:absolute;left:50%;top:8px;translate:-50% 0;max-width:220px;padding:6px 14px;border-radius:4px;background:#eceef2;color:#1c1d22;font-size:26px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,.4);visibility:hidden;');
+      const card = el(stage, 'position:absolute;left:50%;top:8px;translate:-50% 0;max-width:220px;padding:6px 14px;border-radius:4px;background:#eceef2;color:#1c1d22;' + NAME + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,.4);visibility:hidden;');
       const slip = el(stage, 'position:absolute;left:68px;top:80px;width:24px;height:12px;border-radius:2px;background:#eceef2;visibility:hidden;');
       const body = el(stage, 'position:absolute;left:20px;top:70px;width:120px;height:72px;transform-origin:50% 0;');
       el(body, 'position:absolute;left:0;top:0;width:120px;height:10px;border-radius:5px;background:#3a3d47;'); // brim
@@ -553,7 +573,7 @@
           slip.style.visibility = 'hidden';
           card.textContent = name;
           card.style.visibility = '';
-          return play(stage, card, [{ opacity: 1, transform: 'scale(.2,.1)' }, { opacity: 1, transform: 'scale(1,.1)', offset: 0.4 }, { opacity: 1, transform: 'none' }], { duration: 350 });
+          return land(stage, card);
         },
       ];
     },

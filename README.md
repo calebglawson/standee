@@ -4,7 +4,7 @@
 
 <p align="center">A browser extension that picks a random standup order, with a fun shuffle and an optional per-person timer, as an overlay on whatever page you're on.</p>
 
-<p align="center"><img src="docs/setup.png" width="300" alt="Standee setup screen: roster with checkboxes, minutes each, shuffle style, sound option, and the Shuffle & start button"></p>
+<p align="center"><img src="docs/setup.png" width="300" alt="Standee setup screen: roster with checkboxes, minutes each, shuffle style, theme, sound option, and the Shuffle & start button"></p>
 
 ## Features
 
@@ -12,8 +12,9 @@
 2. **Eleven shuffle animations:** slot machine, cards, wheel, dice, race, lottery balls, ball drop, claw machine, hat, terminal and rubber ducks, or Random for a different one each time. The animation stays on screen for the whole standup and moves on with each speaker.
 3. **Optional timer:** a countdown per person with a progress bar. It warns in the last 10 seconds, turns red at zero, and counts the overtime. It never moves on by itself.
 4. **Out of your way:** drag it anywhere, resize it from the corner, minimize it. Size and position are remembered.
-5. **Keyboard:** → or Space for the next person, ← to go back.
-6. **Private:** no network requests, no accounts. Everything is stored in the browser's local extension storage.
+5. **Light and dark:** follows your system theme, or pick Light or Dark in setup.
+6. **Keyboard:** → or Space for the next person, ← to go back.
+7. **Private:** no network requests, no accounts. Everything is stored in the browser's local extension storage.
 
 ![All eleven shuffle styles](docs/styles.png)
 
@@ -32,7 +33,7 @@ Standee isn't in the browser stores yet, so load it from this folder.
 4. Pick a **Shuffle style**, then click **Shuffle & start**. Click the animation to skip it.
 5. Step through with **Next** and **Prev**. **Skip** leaves someone out of this standup only; the saved roster stays the same.
 
-The current standup isn't saved, so reloading the page ends it. Browsers don't let extensions run on their own pages (`chrome://`, `about:`, the extension stores), so the overlay can't open there. Animations are turned off when your system asks for reduced motion.
+The current standup isn't saved, so reloading the page ends it. Browsers don't let extensions run on their own pages (`chrome://`, `about:`, the extension stores), so the overlay can't open there. When your system asks for reduced motion, the animations jump straight to their end and the picked name fades in.
 
 ## Shuffle styles
 
