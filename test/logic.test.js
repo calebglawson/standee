@@ -1,0 +1,41 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { shuffle, fmt, wheelStop, wheelAt } = require('../logic.js');
+
+test('shuffle returns a permutation without mutating input', () => {
+  const input = ['a', 'b', 'c', 'd', 'e'];
+  for (let i = 0; i < 50; i++) {
+    const out = shuffle(input);
+    assert.deepStrictEqual([...out].sort(), input);
+  }
+  assert.deepStrictEqual(input, ['a', 'b', 'c', 'd', 'e']);
+  assert.deepStrictEqual(shuffle([]), []);
+});
+
+test('fmt formats countdown and overtime', () => {
+  assert.strictEqual(fmt(90), '1:30');
+  assert.strictEqual(fmt(5), '0:05');
+  assert.strictEqual(fmt(0), '0:00');
+  assert.strictEqual(fmt(-0.4), '0:00');
+  assert.strictEqual(fmt(-12), '-0:12');
+  assert.strictEqual(fmt(-75), '-1:15');
+});
+
+test('wheelStop puts the chosen slice center under the pointer', () => {
+  for (const [index, count] of [[0, 1], [0, 2], [1, 2], [0, 5], [4, 5], [7, 8]]) {
+    const deg = wheelStop(index, count);
+    const center = ((index + 0.5) * 360) / count;
+    assert.ok(Math.abs(((center + deg) % 360 + 360) % 360) < 1e-9 || Math.abs((center + deg) % 360 - 360) < 1e-9, `${index}/${count}`);
+    assert.ok(deg >= 4 * 360 && deg < 5 * 360);
+  }
+});
+
+test('wheelAt reads back the slice wheelStop landed on, even off-center', () => {
+  for (const [index, count] of [[0, 1], [0, 2], [1, 2], [3, 5], [7, 8]]) {
+    const slice = 360 / count;
+    for (const jitter of [-0.3 * slice, 0, 0.3 * slice]) assert.strictEqual(wheelAt(wheelStop(index, count) + jitter, count), index, `${index}/${count}`);
+  }
+  assert.strictEqual(wheelAt(0, 4), 0);
+  assert.strictEqual(wheelAt(-10, 4), 0);
+  assert.strictEqual(wheelAt(10, 4), 3);
+});

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#1c1d22"/>
+  <!-- easel leg behind the cutout -->
+  <path d="M60 92 L84 112" stroke="#7a5a3a" stroke-width="7" stroke-linecap="round"/>
+  <!-- cardboard edge: the figure again, offset and darker -->
+  <g fill="#2f4fb8" transform="translate(5 4)">
+    <circle cx="52" cy="34" r="16"/>
+    <rect x="28" y="54" width="48" height="46" rx="16"/>
+  </g>
+  <g fill="#4f7cff">
+    <circle cx="52" cy="34" r="16"/>
+    <rect x="28" y="54" width="48" height="46" rx="16"/>
+  </g>
+  <!-- face -->
+  <g fill="#1c1d22"><circle cx="46" cy="32" r="2.8"/><circle cx="58" cy="32" r="2.8"/></g>
+  <path d="M45 40 q7 6 14 0" fill="none" stroke="#1c1d22" stroke-width="2.8" stroke-linecap="round"/>
+  <!-- stand base -->
+  <rect x="20" y="102" width="70" height="10" rx="5" fill="#c8a67a"/>
+  <!-- shuffle badge -->
+  <circle cx="96" cy="40" r="22" fill="#ffcc4d"/>
+  <g fill="none" stroke="#1c1d22" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M82 32 h5 l14 16 h6"/>
+    <path d="M82 48 h5 l14 -16 h6"/>
+    <path d="M103 27 l5 5 l-5 5"/>
+    <path d="M103 43 l5 5 l-5 5"/>
+  </g>
+</svg>
