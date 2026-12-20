@@ -139,6 +139,9 @@
         const [x1, y1] = pt(i * s, R), [x2, y2] = pt((i + 1) * s, R);
         const shape = document.createElementNS(NS, 'path');
         shape.setAttribute('d', `M${C} ${C} L${x1} ${y1} A${R} ${R} 0 ${s > 180 ? 1 : 0} 1 ${x2} ${y2} Z`);
+        const color = COLORS[i % COLORS.length];
+        shape.setAttribute('fill', color); // colored from the start, or SVG paints it black and the spin is invisible
+        shape.setAttribute('stroke', '#1c1d22');
         shape.setAttribute('stroke-linejoin', 'round');
         shape.style.transition = 'fill .3s';
         const mid = (i + 0.5) * s;
@@ -150,11 +153,12 @@
         text.setAttribute('dominant-baseline', 'middle');
         text.setAttribute('font-size', slices.length > 8 ? 8 : 10);
         text.setAttribute('font-weight', 700);
+        text.setAttribute('fill', '#1c1d22');
         text.setAttribute('transform', `rotate(${mid - 90} ${tx} ${ty})`);
         const chars = [...name]; // by code point, so an emoji isn't cut in half
         text.textContent = chars.length > 9 ? chars.slice(0, 8).join('') + '…' : name;
         g.append(shape, text);
-        return { name, shape, text, color: COLORS[i % COLORS.length] };
+        return { name, shape, text, color };
       });
       const hub = document.createElementNS(NS, 'circle');
       hub.setAttribute('cx', C); hub.setAttribute('cy', C); hub.setAttribute('r', 8); hub.setAttribute('fill', '#eceef2');
@@ -197,7 +201,6 @@
       const waiting = new Set(order.slice(idx)); // greys both people who spoke and people skipped
       for (const p of stage.s.parts) {
         p.shape.setAttribute('fill', !waiting.has(p.name) ? '#3a3d47' : p.color);
-        p.shape.setAttribute('stroke', '#1c1d22');
         p.text.setAttribute('fill', !waiting.has(p.name) ? '#6b7080' : '#1c1d22');
       }
       nextCaption(stage.s.caption, order[idx + 1]);
