@@ -7,7 +7,7 @@
     return;
   }
 
-  const { shuffle, fmt, step } = globalThis.StandeeLogic;
+  const { shuffle, fmt, step, toCsv } = globalThis.StandeeLogic;
   const anims = globalThis.StandeeAnims;
   const STYLES = { slot: 'Slot machine', cards: 'Cards', wheel: 'Wheel', dice: 'Dice', race: 'Race', balls: 'Lottery balls', pegs: 'Ball drop', claw: 'Claw machine', hat: 'Hat', terminal: 'Terminal', ducks: 'Rubber ducks', random: 'Random', none: 'None' };
   const ICON = {
@@ -34,7 +34,8 @@
   let scale = 1; // whole-panel zoom set by the resize grip, so the animations scale with it
   let pos = null; // { left, top } after the user moves it; null = default top-right corner
   let audio = null; // AudioContext, created on the Start click (browsers block audio without a gesture)
-  let run = null; // { order, idx, turnStart, runStart, endedAt, style, stage, anim }
+  let run = null; // { order, idx, turnStart, runStart, endedAt, style, stage, anim, spent: { name: ms } }
+  let history = []; // finished standups: [{ at, limit, people: [{ name, seconds }] }], kept under its own storage key
   let mini = false;
   let ticker = null;
 
@@ -92,7 +93,8 @@
     .bar.over i { background: #ff6b6b; }
     .btns { display: flex; gap: 6px; }
     .btns button { flex: 1; }
-    .center { text-align: center; }`;
+    .center { text-align: center; }
+    .times li { justify-content: space-between; font-variant-numeric: tabular-nums; }`;
 
   const setupBody = () => `
     <ul>${roster.map((p, i) => `<li>
@@ -103,13 +105,16 @@
     <label class="row">Shuffle style <select data-k="style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}" ${k === style ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="row">Theme <select data-k="theme">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, v]) => `<option value="${k}" ${k === theme ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" data-k="sound" ${sound ? 'checked' : ''}> Sound: tick last 10s, ding at 0</label>
-    <button class="primary" data-a="start" ${roster.some((p) => p.here) ? '' : 'disabled'}>Shuffle &amp; start</button>`;
+    <button class="primary" data-a="start" ${roster.some((p) => p.here) ? '' : 'disabled'}>Shuffle &amp; start</button>
+    ${history.length ? '<button class="link" data-a="export">Export timings (CSV)</button>' : ''}`;
 
   const runBody = () => {
     if (done()) {
+      const secs = (name) => (run.spent[name] || 0) / 1000;
       return `<p class="name">Done 🎉</p>
         <p class="muted center">${run.order.length} people in ${fmt((run.endedAt - run.runStart) / 1000)}</p>
-        <div class="btns"><button data-a="stop">Edit roster</button><button class="primary" data-a="start">Again</button></div>`;
+        <ul class="times">${run.order.map((n) => `<li><span>${esc(n)}</span><span class="${limit() && secs(n) > limit() ? 'over' : ''}">${fmt(secs(n))}</span></li>`).join('')}</ul>
+        <div class="btns"><button data-a="export">Export CSV</button><button class="primary" data-a="stop">Done</button></div>`;
     }
     const { order, idx, anim } = run;
     // During the intro the controls are already live (pressing one skips the intro); only the name stays hidden.
@@ -139,6 +144,39 @@
     if (run?.stage) root.querySelector('.stage-slot')?.replaceWith(run.stage); // same element every render, so the visual keeps its state
     if (hadFocus) root.querySelector('.card').focus(); // keep arrow keys working after a re-render
     tick();
+  }
+
+  // Re-render with the card's height and the new body eased in, instead of snapping to the new screen.
+  function morph() {
+    const h = root.querySelector('.card').getBoundingClientRect().height / scale; // the card is zoomed; height is set in unzoomed px
+    render();
+    if (reduceMotion) return;
+    const card = root.querySelector('.card');
+    card.animate([{ height: h + 'px' }, { height: card.getBoundingClientRect().height / scale + 'px' }], { duration: 250, easing: 'ease-in-out' });
+    card.querySelector('.body')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 80, fill: 'backwards', easing: 'ease-out' });
+  }
+
+  // Add the current turn to the speaker's total (Prev back to someone adds to it).
+  function credit() {
+    const name = run.order[run.idx];
+    run.spent[name] = (run.spent[name] || 0) + Date.now() - run.turnStart;
+  }
+
+  function record() {
+    const people = run.order.filter((n) => run.spent[n] > 0).map((name) => ({ name, seconds: Math.round(run.spent[name] / 1000) }));
+    if (!people.length) return;
+    history.push({ at: new Date().toISOString(), limit: limit(), people });
+    chrome.storage.local.set({ standeeHistory: history });
+  }
+
+  function exportCsv() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toCsv(history)], { type: 'text/csv' }));
+    a.download = 'standee-timings.csv';
+    root.append(a); // Firefox ignores clicks on detached links
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   function beep(freq, length, volume) {
@@ -202,10 +240,10 @@
       stage.title = 'Click to skip';
       stage.instant = reduceMotion;
     }
-    const r = (run = { order, idx: 0, runStart: Date.now(), turnStart: Date.now(), style: pick, stage, anim: !!stage });
+    const r = (run = { order, idx: 0, runStart: Date.now(), turnStart: Date.now(), style: pick, stage, anim: !!stage, spent: {} });
     clearInterval(ticker);
     ticker = setInterval(tick, 250);
-    render();
+    morph();
     if (!stage) return;
     await (r.intro = anims[pick].intro(stage, order).catch(() => {}));
     if (run !== r) return; // stopped or restarted mid-animation
@@ -231,10 +269,11 @@
     if (!run || done()) return;
     const next = step(run.order, run.idx, how); // skip leaves the saved roster untouched
     if (next.order === run.order && next.idx === run.idx) return; // ← on the first speaker: keep their clock running
+    credit();
     Object.assign(run, next);
     run.turnStart = Date.now();
-    if (done()) run.endedAt = Date.now();
-    render();
+    if (done()) { run.endedAt = Date.now(); record(); morph(); }
+    else render();
     if (run.stage && !done()) anims[run.style].step(run.stage, run.order, run.idx).catch(() => {});
     if (done() && !reduceMotion) anims.confetti(root.querySelector('.card'));
   }
@@ -249,7 +288,11 @@
     else if (a === 'mini') { mini = !mini; render(); }
     else if (a === 'rm') { roster.splice(Number(b.dataset.i), 1); save(); render(); }
     else if (a === 'start') start();
-    else if (a === 'stop') { run = null; clearInterval(ticker); render(); }
+    else if (a === 'stop') {
+      if (!run.anim && !done()) { credit(); record(); } // ended partway: keep who spoke so far
+      run = null; clearInterval(ticker); morph();
+    }
+    else if (a === 'export') exportCsv();
     else if (a === 'prev') go(-1);
     else if (a === 'next') go(1);
     else if (a === 'skip') go('skip');
@@ -277,6 +320,10 @@
   root.addEventListener('input', (e) => {
     if (e.target.dataset.k === 'min') { minutes = e.target.value; save(); }
   });
+
+  // Typing must not reach the page: keys from inside a closed shadow root look like they came from a non-input
+  // element, so sites like Jira would run their shortcuts on every letter.
+  for (const type of ['keydown', 'keypress', 'keyup']) root.addEventListener(type, (e) => { if (e.target.matches('input, select')) e.stopPropagation(); });
 
   // Keys only fire while focus is inside the overlay, so the page keeps its shortcuts.
   root.addEventListener('keydown', (e) => {
@@ -351,7 +398,8 @@
     header.addEventListener('pointerup', () => { header.removeEventListener('pointermove', move); savePos(); }, { once: true });
   });
 
-  chrome.storage.local.get('standee', (r) => {
+  chrome.storage.local.get(['standee', 'standeeHistory'], (r) => {
+    history = r?.standeeHistory || [];
     ({ roster = [], minutes = '', style = 'random', sound = true, theme = 'auto', scale = 1, pos = null } = r?.standee || {});
     render();
     if (pos) place(pos.left, pos.top);
@@ -359,6 +407,7 @@
   // Another tab saved: take its roster and settings, so this tab's next save doesn't write back a stale copy.
   // Scale and position stay per tab. Our own saves arrive here too; they change nothing, so no re-render steals focus.
   function sync(changes) {
+    if (changes.standeeHistory) history = changes.standeeHistory.newValue || [];
     const v = changes.standee?.newValue;
     if (!v) return;
     const before = JSON.stringify([roster, minutes, style, sound, theme]);

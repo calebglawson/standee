@@ -21,7 +21,11 @@
   // idx === order.length means done. A move that changes nothing returns the same order and idx.
   const step = (order, idx, how) =>
     how === 'skip' ? { order: order.filter((_, i) => i !== idx), idx } : { order, idx: Math.max(0, Math.min(order.length, idx + how)) };
-  const api = { shuffle, fmt, wheelStop, wheelAt, step };
+  // Saved standups ([{ at, limit, people: [{ name, seconds }] }]) as CSV, one row per person.
+  const cell = (v) => (/[",\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const toCsv = (history) =>
+    ['date,name,seconds,limit_seconds', ...history.flatMap((h) => h.people.map((p) => [h.at, p.name, p.seconds, h.limit].map(cell).join(',')))].join('\r\n') + '\r\n';
+  const api = { shuffle, fmt, wheelStop, wheelAt, step, toCsv };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.StandeeLogic = api;
 })();

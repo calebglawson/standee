@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { shuffle, fmt, wheelStop, wheelAt, step } = require('../logic.js');
+const { shuffle, fmt, wheelStop, wheelAt, step, toCsv } = require('../logic.js');
 
 test('shuffle returns a permutation without mutating input', () => {
   const input = ['a', 'b', 'c', 'd', 'e'];
@@ -50,4 +50,10 @@ test('step moves, skips and finishes, and is a no-op going back from the first s
   assert.deepStrictEqual(step(order, 0, 'skip'), { order: ['b', 'c'], idx: 0 });
   assert.deepStrictEqual(step(['a'], 0, 'skip'), { order: [], idx: 0 });
   assert.deepStrictEqual(order, ['a', 'b', 'c']);
+});
+
+test('toCsv writes a header and one row per person, quoting commas and quotes', () => {
+  const csv = toCsv([{ at: '2026-12-21T10:00:00.000Z', limit: 90, people: [{ name: 'Ann', seconds: 75 }, { name: 'Lee, "Jr"', seconds: 102 }] }]);
+  assert.strictEqual(csv, 'date,name,seconds,limit_seconds\r\n2026-12-21T10:00:00.000Z,Ann,75,90\r\n2026-12-21T10:00:00.000Z,"Lee, ""Jr""",102,90\r\n');
+  assert.strictEqual(toCsv([]), 'date,name,seconds,limit_seconds\r\n');
 });

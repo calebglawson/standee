@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Standee",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Random standup order with an optional per-person timer, as an overlay on the current page.",
   "permissions": [
     "activeTab",
